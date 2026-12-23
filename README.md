@@ -31,11 +31,7 @@ npm run build
 npm run deploy
 ```
 
-Pour publier la dernière version de `main` depuis Google Cloud Shell :
-
-```bash
-D=$(mktemp -d) && git clone --depth 1 https://github.com/Kezakoko/hip-resilience.git "$D" && (cd "$D" && npm run deploy)
-```
+La publication se lance depuis Antigravity (récupérer `main`, puis `npm run deploy`). Depuis Cloud Shell ou un terminal avec un compte utilisateur, Google la refuse : « Deployments using end-user credentials are not allowed for this account ».
 
 GitHub vérifie que chaque modification compile (`.github/workflows/verification.yml`), mais ne publie pas : le projet GCP est géré par Google et ne permet pas de créer de clé de publication.
 
