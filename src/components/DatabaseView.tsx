@@ -84,6 +84,7 @@ const EMPTY_FORM: ExerciseFormState = {
 
 export const DatabaseView: React.FC<DatabaseViewProps> = ({ onInspectExercise }) => {
   const {
+    state,
     allCategories,
     allExercisesIncludingHidden,
     getCategoryById,
@@ -95,7 +96,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ onInspectExercise })
     addCustomCategory,
   } = useProgramStore();
 
-  const [zone, setZone] = useState<BodyZone>('hip');
+  const [zone, setZone] = useState<BodyZone>(state.programZone);
   const [search, setSearch] = useState('');
   const [scopeFilter, setScopeFilter] = useState<'ALL' | BlockScope>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');

@@ -9,6 +9,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { APP_NAME } from '../data/brand';
 import { useProgramStore } from '../store/useProgramStore';
 
 type TimerMode = 'countdown' | 'bilateral';
@@ -40,7 +41,7 @@ export const FloatingTimer: React.FC = () => {
   const [expanded, setExpanded] = useState(false);
   const [mode, setMode] = useState<TimerMode>('countdown');
   const [muted, setMuted] = useState(false);
-  const [label, setLabel] = useState('Chrono Hip Resilience');
+  const [label, setLabel] = useState(`Chrono ${APP_NAME}`);
 
   // Countdown state
   const [targetSeconds, setTargetSeconds] = useState(60);

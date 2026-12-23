@@ -7,8 +7,11 @@ import {
   Info,
   Square,
 } from 'lucide-react';
+import { ZONE_BY_ID } from '../data/exercises';
+import { isPlannedDay } from '../data/templates';
 import { useProgramStore } from '../store/useProgramStore';
 import type { Exercise } from '../types/program';
+import { ProgramSelector } from './ProgramSelector';
 import { WeekSection } from './WeekSection';
 
 interface ProgramViewProps {
@@ -94,6 +97,8 @@ export const ProgramView: React.FC<ProgramViewProps> = ({
 
   return (
     <div className="space-y-5">
+      <ProgramSelector onInspectExercise={onInspectExercise} />
+
       {/* Control Strip: Dynamic Week Tabs + View Switcher + Optional/Archived Toggles */}
       <div className="clinical-card rounded-xl p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -109,6 +114,10 @@ export const ProgramView: React.FC<ProgramViewProps> = ({
                     const wk = weeks.find((w) => w.weekNumber === wn);
                     return sum + (wk ? wk.days.filter((d) => d.completed).length : 0);
                   }, 0);
+                  const plannedSessions = weeks
+                    .filter((w) => block.weeks.includes(w.weekNumber))
+                    .flatMap((w) => w.days)
+                    .filter(isPlannedDay).length;
 
                   return (
                     <button
@@ -142,12 +151,12 @@ export const ProgramView: React.FC<ProgramViewProps> = ({
                           className={`text-[10px] px-1.5 py-0.2 rounded-full ${
                             isActive
                               ? 'bg-white/15 text-[#DFD3BA]'
-                              : completedSessions === 6
+                              : completedSessions >= plannedSessions
                                 ? 'bg-[#EDF5F2] text-[#2E6F5E]'
                                 : 'bg-[#EEF2F7] text-[#526075]'
                           }`}
                         >
-                          {completedSessions}/6
+                          {completedSessions}/{plannedSessions}
                         </span>
                       )}
                     </button>
@@ -160,7 +169,7 @@ export const ProgramView: React.FC<ProgramViewProps> = ({
                   const isActive = wn === selectedSingleWeek;
                   const isArch = wn < settings.startWeek;
                   const wk = weeks.find((w) => w.weekNumber === wn);
-                  const done = wk ? wk.days.filter((d) => d.completed).length : 0;
+                  const allDone = wk ? wk.days.filter(isPlannedDay).every((d) => d.completed) : false;
                   return (
                     <button
                       key={wn}
@@ -185,7 +194,7 @@ export const ProgramView: React.FC<ProgramViewProps> = ({
                           }`}
                         />
                       )}
-                      {done === 3 && (
+                      {allDone && (
                         <span
                           className={`text-[10px] ${
                             isActive ? 'text-[#7EE0C5]' : 'text-[#2E6F5E]'
@@ -248,7 +257,7 @@ export const ProgramView: React.FC<ProgramViewProps> = ({
                   ? 'bg-[#F5EFE2] text-[#8C6D32] border-[#DFD3BA]'
                   : 'bg-white text-[#526075] border-[#E2E6EE] hover:text-[#142644]'
               }`}
-              title="Masquer ou afficher les blocs WU et B1 (Optionnels)"
+              title="Masquer ou afficher l’échauffement et les blocs optionnels"
             >
               {settings.hideOptionalBlocks ? (
                 <EyeOff className="w-3.5 h-3.5" />
@@ -256,7 +265,7 @@ export const ProgramView: React.FC<ProgramViewProps> = ({
                 <Eye className="w-3.5 h-3.5" />
               )}
               <span>
-                {settings.hideOptionalBlocks ? 'Optionnels masqués' : 'Blocs WU & B1'}
+                {settings.hideOptionalBlocks ? 'Optionnels masqués' : 'Blocs optionnels'}
               </span>
             </button>
 
@@ -289,7 +298,8 @@ export const ProgramView: React.FC<ProgramViewProps> = ({
           <div className="flex items-center gap-1.5">
             <Info className="w-3.5 h-3.5 text-[#B08D4B] shrink-0" />
             <span>
-              <strong>3 séances / semaine</strong> avec au moins 1 jour de repos entre chaque séance ·
+              <strong>{ZONE_BY_ID[state.programZone].frequency}</strong>, avec au moins{' '}
+              {state.programZone === 'knee' ? '2 jours' : '1 jour'} de repos entre chaque séance ·
               Choisissez un exercice pour pré-remplir <em>Séries</em>, <em>Objectif</em> et <em>Repos</em>, puis ajustez librement.
             </span>
           </div>
@@ -300,7 +310,7 @@ export const ProgramView: React.FC<ProgramViewProps> = ({
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-xs bg-[#B08D4B]" />
-              Séance B
+              Séance B{state.programZone === 'foot' && ' et C'}
             </span>
           </div>
         </div>

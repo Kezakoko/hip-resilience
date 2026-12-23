@@ -22,6 +22,9 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { APP_NAME } from '../data/brand';
+import { ZONE_BY_ID } from '../data/exercises';
+import { FIXED_WEEK_SESSIONS } from '../data/zoneTemplates';
 import { getStandaloneBrowserUrl } from '../firebase';
 import { useProgramStore } from '../store/useProgramStore';
 import type { MainTab, StartPattern } from '../types/program';
@@ -39,7 +42,7 @@ const NAV_ITEMS: {
   icon: React.FC<{ className?: string }>;
 }[] = [
   { id: 'program', label: 'Programme (16 sem.)', shortLabel: 'Programme', icon: Calendar },
-  { id: 'templates', label: 'Personnaliser A & B', shortLabel: 'Modèles A & B', icon: SlidersHorizontal },
+  { id: 'templates', label: 'Modèles de séances', shortLabel: 'Modèles', icon: SlidersHorizontal },
   { id: 'database', label: 'Base & Critères', shortLabel: 'Base & Critères', icon: BookOpen },
   { id: 'chronorpe', label: 'ChronoRPE (Vélo & Course)', shortLabel: 'ChronoRPE', icon: Activity },
   { id: 'hybrid', label: 'Course × Vélo', shortLabel: 'Course × Vélo', icon: Route },
@@ -87,6 +90,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, onSelectTab }) => {
     e.target.value = '';
   };
 
+  const fixedWeek = FIXED_WEEK_SESSIONS[state.programZone];
+
   const savedTimeStr = lastSavedAt
     ? lastSavedAt.toLocaleTimeString('fr-FR', {
         hour: '2-digit',
@@ -107,14 +112,14 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, onSelectTab }) => {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="text-base sm:text-lg font-bold tracking-tight text-white truncate">
-                  Hip Resilience
+                  {APP_NAME}
                 </h1>
                 <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold tracking-wide bg-[#1E355B] text-[#DFD3BA] border border-[#B08D4B]/30 tabular-nums">
                   16 SEMAINES
                 </span>
               </div>
               <p className="text-[11px] sm:text-xs text-[#A8B6CC] truncate">
-                Renforcement, Mobilité &amp; Contrôle de la Hanche
+                Programme {ZONE_BY_ID[state.programZone].label}
               </p>
             </div>
           </div>
@@ -208,7 +213,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, onSelectTab }) => {
                   settingsOpen ? 'bg-[#0E1C33]/15 text-[#0E1C33]' : 'bg-[#0E1C33] text-[#DFD3BA]'
                 }`}
               >
-                S{state.settings.startWeek} · {state.settings.startPattern}
+                S{state.settings.startWeek}
+                {!fixedWeek && ` · ${state.settings.startPattern}`}
               </span>
             </button>
           </div>
@@ -340,6 +346,12 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, onSelectTab }) => {
                 <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#DFD3BA] mb-1.5">
                   Alternance Semaine {state.settings.startWeek}
                 </span>
+                {fixedWeek ? (
+                  <p className="text-xs text-[#C8D3E3] leading-relaxed">
+                    Fixe pour ce programme : {fixedWeek.filter(Boolean).join(' puis ')} chaque
+                    semaine.
+                  </p>
+                ) : (
                 <div className="grid grid-cols-2 gap-1.5">
                   {(['A-B-A', 'B-A-B'] as StartPattern[]).map((pat) => {
                     const active = state.settings.startPattern === pat;
@@ -359,6 +371,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, onSelectTab }) => {
                     );
                   })}
                 </div>
+                )}
               </div>
 
               {/* Export / Import */}

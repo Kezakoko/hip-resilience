@@ -22,16 +22,17 @@ import {
   writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { OFFICIAL_CATEGORIES, OFFICIAL_EXERCISES } from '../data/exercises';
+import { OFFICIAL_CATEGORIES, OFFICIAL_EXERCISES, ZONE_BY_ID } from '../data/exercises';
 import { formatFrenchSessionDate } from '../data/rpeScale';
 import {
   buildAll16Weeks,
   buildInitialSteps,
-  createEntryFromSlot,
   createTrainingDay,
   ensureDayWarmupEntries,
   getCurrentMondayISO,
   getWeekSessionTypes,
+  getZoneTemplates,
+  isDayStarted,
   isDayTouched,
   OFFICIAL_TEMPLATES,
   parseSetCount,
@@ -57,12 +58,14 @@ import type {
   ExerciseOverride,
   GoalReflections,
   PainLog,
+  BodyZone,
   ProgramSettings,
   ProgramState,
   SessionTemplates,
   SessionType,
   TemplateSlot,
   TimerLaunchRequest,
+  TrainingDay,
   WeekPlan,
 } from '../types/program';
 
@@ -100,7 +103,7 @@ export function createDefaultChronoRpeDraft(): ChronoRpeDraft {
   };
 }
 
-function createInitialState(): ProgramState {
+function createInitialState(zone: BodyZone = 'hip'): ProgramState {
   const settings: ProgramSettings = {
     startWeek: 1,
     startDate: getCurrentMondayISO(),
@@ -118,8 +121,9 @@ function createInitialState(): ProgramState {
     customExercises: [],
     exerciseOverrides: {},
     exerciseVideoOverrides: {},
-    templates: structuredClone(OFFICIAL_TEMPLATES),
-    weeks: buildAll16Weeks(settings, OFFICIAL_TEMPLATES, OFFICIAL_EXERCISES),
+    programZone: zone,
+    zoneTemplates: {},
+    weeks: buildAll16Weeks(settings, zone, OFFICIAL_TEMPLATES[zone], OFFICIAL_EXERCISES),
     reflections: {
       goals: '',
       barriers: '',
@@ -141,6 +145,74 @@ function safeParseJSON<T>(raw: unknown, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+const TEMPLATES_JSON_LIMIT = 19900;
+
+/**
+ * Programme en cours et modèles, dans le champ templatesJson existant (les règles Firestore
+ * n'acceptent pas de nouveau champ). Les modèles de la hanche restent à la racine, comme avant.
+ */
+function serializeTemplates(state: Pick<ProgramState, 'programZone' | 'zoneTemplates'>): string {
+  const { hip, ...zones } = state.zoneTemplates;
+  return JSON.stringify({ ...hip, programZone: state.programZone, zones });
+}
+
+function readTemplates(
+  raw: unknown
+): Pick<ProgramState, 'programZone' | 'zoneTemplates'> {
+  const data = (typeof raw === 'object' && raw !== null ? raw : {}) as Partial<SessionTemplates> & {
+    programZone?: string;
+    zones?: Partial<Record<BodyZone, SessionTemplates>>;
+  };
+  const zoneTemplates: ProgramState['zoneTemplates'] = {};
+  if (data.warmup || data.sessionA || data.sessionB) {
+    zoneTemplates.hip = {
+      warmup: data.warmup ?? OFFICIAL_TEMPLATES.hip.warmup,
+      sessionA: data.sessionA ?? OFFICIAL_TEMPLATES.hip.sessionA,
+      sessionB: data.sessionB ?? OFFICIAL_TEMPLATES.hip.sessionB,
+    };
+  }
+  for (const zone of ['knee', 'ankle', 'low_back', 'foot'] as const) {
+    const saved = data.zones?.[zone];
+    if (saved) zoneTemplates[zone] = { ...OFFICIAL_TEMPLATES[zone], ...saved };
+  }
+  return { programZone: readZone(data.programZone), zoneTemplates };
+}
+
+function readZone(value: unknown): BodyZone {
+  return typeof value === 'string' && Object.hasOwn(ZONE_BY_ID, value) ? (value as BodyZone) : 'hip';
+}
+
+/** Séance prévue par le programme en cours pour ce jour */
+function buildScheduledDay(
+  state: ProgramState,
+  weekNumber: number,
+  dayIndex: 1 | 2 | 3,
+  allExercises: Exercise[]
+): TrainingDay {
+  const type = getWeekSessionTypes(
+    weekNumber,
+    state.settings.startWeek,
+    state.settings.startPattern,
+    state.programZone
+  )[dayIndex - 1];
+  return createTrainingDay(
+    weekNumber,
+    dayIndex,
+    type,
+    state.programZone,
+    getZoneTemplates(state.zoneTemplates, state.programZone),
+    allExercises
+  );
+}
+
+function sameSession(a: TrainingDay, b: TrainingDay): boolean {
+  return (
+    a.sessionType === b.sessionType &&
+    (a.zone ?? 'hip') === (b.zone ?? 'hip') &&
+    Boolean(a.free) === Boolean(b.free)
+  );
 }
 
 function weekLogDocId(uid: string, weekNumber: number): string {
@@ -263,10 +335,18 @@ interface ProgramStoreContextValue {
   ) => ExerciseHistoryRecord[];
 
   // Templates
-  updateTemplateSlots: (scope: keyof SessionTemplates, slots: TemplateSlot[]) => void;
-  resetTemplatesToOfficial: () => void;
-  countTouchedDays: (fromWeek: number, toWeek: number) => number;
+  setProgramZone: (zone: BodyZone, replaceFilled: boolean) => void;
+  setDaySession: (
+    weekNumber: number,
+    dayIndex: 1 | 2 | 3,
+    session: { zone: BodyZone; sessionType: SessionType } | null,
+    repeat: boolean
+  ) => void;
+  updateTemplateSlots: (zone: BodyZone, scope: keyof SessionTemplates, slots: TemplateSlot[]) => void;
+  resetTemplatesToOfficial: (zone: BodyZone) => void;
+  countTouchedDays: (zone: BodyZone, fromWeek: number, toWeek: number) => number;
   applyTemplatesToRange: (
+    zone: BodyZone,
     fromWeek: number,
     toWeek: number,
     overwriteTouched: boolean
@@ -381,7 +461,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
         Math.max(500, Math.round(current.settings.dailyStepGoal || 8000))
       ),
     },
-    templatesJson: JSON.stringify(current.templates).slice(0, 19900),
+    templatesJson: serializeTemplates(current).slice(0, TEMPLATES_JSON_LIMIT),
     customCategoriesJson: JSON.stringify(current.customCategories).slice(0, 9900),
     customExercisesJson: JSON.stringify(current.customExercises).slice(0, 39900),
     exerciseOverridesJson: JSON.stringify(current.exerciseOverrides).slice(0, 59900),
@@ -665,10 +745,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
             ...base.settings,
             ...(typeof data.settings === 'object' && data.settings !== null ? data.settings : {}),
           };
-          const loadedTemplates = safeParseJSON<SessionTemplates>(
-            data.templatesJson,
-            base.templates
-          );
+          const loadedTemplates = readTemplates(safeParseJSON<unknown>(data.templatesJson, {}));
           const loadedCustomCategories = safeParseJSON<ExerciseCategory[]>(
             data.customCategoriesJson,
             []
@@ -702,11 +779,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
             ...prev,
             version: typeof data.version === 'number' ? data.version : 1,
             settings: loadedSettings,
-            templates: {
-              warmup: loadedTemplates.warmup ?? base.templates.warmup,
-              sessionA: loadedTemplates.sessionA ?? base.templates.sessionA,
-              sessionB: loadedTemplates.sessionB ?? base.templates.sessionB,
-            },
+            ...loadedTemplates,
             customCategories: loadedCustomCategories,
             customExercises: loadedCustomExercises,
             exerciseOverrides: loadedExerciseOverrides,
@@ -761,7 +834,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
                 day,
                 wn,
                 warmup,
-                currentState.templates,
+                getZoneTemplates(currentState.zoneTemplates, day.zone ?? 'hip'),
                 [...OFFICIAL_EXERCISES, ...currentState.customExercises]
               )
             ) as WeekPlan['days'];
@@ -903,26 +976,21 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
           return { ...prev, settings: nextSettings };
         }
 
+        const nextState = { ...prev, settings: nextSettings };
         const nextWeeks = prev.weeks.map((week) => {
-          const desiredTypes = getWeekSessionTypes(
-            week.weekNumber,
-            nextSettings.startWeek,
-            nextSettings.startPattern
-          );
           let weekChanged = false;
-          const nextDays = week.days.map((day, idx) => {
-            const desiredType = desiredTypes[idx];
-            if (day.sessionType === desiredType) return day;
-            if (isDayTouched(day)) return day;
-            weekChanged = true;
-            return createTrainingDay(
+          const nextDays = week.days.map((day) => {
+            if (day.customSession || isDayTouched(day)) return day;
+            const scheduled = buildScheduledDay(
+              nextState,
               week.weekNumber,
               day.dayIndex,
-              desiredType,
-              prev.templates,
               allExercises
             );
-          }) as [typeof week.days[0], typeof week.days[1], typeof week.days[2]];
+            if (sameSession(day, scheduled)) return day;
+            weekChanged = true;
+            return scheduled;
+          }) as WeekPlan['days'];
 
           if (weekChanged) changedWeeks.push(week.weekNumber);
           return weekChanged ? { ...week, days: nextDays } : week;
@@ -946,6 +1014,101 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
       });
     },
     [allExercises, scheduleSync]
+  );
+
+  const setProgramZone = useCallback(
+    (zone: BodyZone, replaceFilled: boolean) => {
+      let kept = 0;
+      setState((prev) => {
+        const nextState: ProgramState = { ...prev, programZone: zone };
+        return {
+          ...nextState,
+          weeks: prev.weeks.map((week) => ({
+            ...week,
+            days: week.days.map((day) => {
+              if (day.customSession) return day;
+              const scheduled = buildScheduledDay(
+                nextState,
+                week.weekNumber,
+                day.dayIndex,
+                allExercises
+              );
+              if (sameSession(day, scheduled)) return day;
+              if (isDayStarted(day) || (isDayTouched(day) && !replaceFilled)) {
+                kept += 1;
+                return day;
+              }
+              return scheduled;
+            }) as WeekPlan['days'],
+          })),
+        };
+      });
+      scheduleSync({
+        program: true,
+        weeks: Array.from({ length: 16 }, (_, i) => i + 1),
+        immediate: true,
+        promptSignIn: true,
+      });
+      showToast(
+        `Programme ${ZONE_BY_ID[zone].label} activé.${
+          kept > 0 ? ` ${kept} séance(s) déjà remplie(s) conservée(s).` : ''
+        }`,
+        'ok'
+      );
+    },
+    [allExercises, scheduleSync, setState, showToast]
+  );
+
+  /** Remplace la séance d'un jour (session null = revenir à la séance prévue par le programme) */
+  const setDaySession = useCallback(
+    (
+      weekNumber: number,
+      dayIndex: 1 | 2 | 3,
+      session: { zone: BodyZone; sessionType: SessionType } | null,
+      repeat: boolean
+    ) => {
+      const changedWeeks: number[] = [];
+      setState((prev) => ({
+        ...prev,
+        weeks: prev.weeks.map((week) => {
+          if (week.weekNumber < weekNumber) return week;
+          if (week.weekNumber > weekNumber && !repeat) return week;
+          const current = week.days[dayIndex - 1];
+          // Les semaines suivantes déjà remplies ne sont jamais écrasées
+          if (week.weekNumber > weekNumber && isDayTouched(current)) return week;
+          const next: TrainingDay = session
+            ? {
+                ...createTrainingDay(
+                  week.weekNumber,
+                  dayIndex,
+                  session.sessionType,
+                  session.zone,
+                  getZoneTemplates(prev.zoneTemplates, session.zone),
+                  allExercises
+                ),
+                customSession: true,
+              }
+            : buildScheduledDay(prev, week.weekNumber, dayIndex, allExercises);
+          if (current.date) next.date = current.date;
+          changedWeeks.push(week.weekNumber);
+          return {
+            ...week,
+            days: week.days.map((d) => (d.dayIndex === dayIndex ? next : d)) as WeekPlan['days'],
+          };
+        }),
+      }));
+      scheduleSync({ weeks: changedWeeks, immediate: true, promptSignIn: true });
+      const target = session
+        ? `Séance ${session.sessionType} · ${ZONE_BY_ID[session.zone].label}`
+        : 'Séance du programme';
+      showToast(
+        `${target} placée au Jour ${dayIndex} (${
+          changedWeeks.length > 1 ? `${changedWeeks.length} semaines` : `Semaine ${weekNumber}`
+        }).`,
+        'ok'
+      );
+    },
+    [allExercises, scheduleSync, setState, showToast]
   );
 
   const mutateEntries = useCallback(
@@ -1321,6 +1484,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
         for (let d = maxD; d >= 1; d--) {
           const cand = wk.days.find((item) => item.dayIndex === d);
           if (!cand || cand.sessionType !== targetType) continue;
+          if ((cand.zone ?? 'hip') !== (targetDay.zone ?? 'hip') || cand.free) continue;
           const hasExercise = cand.entries.some(
             (e) => e.exerciseId !== null || e.customExerciseName.trim() !== ''
           );
@@ -1379,10 +1543,12 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
       const freshDay = createTrainingDay(
         weekNumber,
         dayIndex,
-        targetDay.sessionType,
-        current.templates,
+        targetDay.free ? null : targetDay.sessionType,
+        targetDay.zone ?? 'hip',
+        getZoneTemplates(current.zoneTemplates, targetDay.zone ?? 'hip'),
         allExercises
       );
+      if (targetDay.customSession) freshDay.customSession = true;
       if (targetDay.date) {
         freshDay.date = targetDay.date;
       }
@@ -1483,79 +1649,83 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
   // Templates
   const updateTemplateSlots = useCallback(
-    (scope: keyof SessionTemplates, slots: TemplateSlot[]) => {
-      setState((prev) => ({
-        ...prev,
-        templates: {
-          ...prev.templates,
-          [scope]: slots,
-        },
-      }));
+    (zone: BodyZone, scope: keyof SessionTemplates, slots: TemplateSlot[]) => {
+      const current = stateRef.current;
+      const zoneTemplates = {
+        ...current.zoneTemplates,
+        [zone]: { ...getZoneTemplates(current.zoneTemplates, zone), [scope]: slots },
+      };
+      if (
+        serializeTemplates({ programZone: current.programZone, zoneTemplates }).length >
+        TEMPLATES_JSON_LIMIT
+      ) {
+        showToast('Modèles trop volumineux : supprimez des emplacements avant d’en ajouter.', 'warn');
+        return;
+      }
+      setState((prev) => ({ ...prev, zoneTemplates }));
       scheduleSync({ program: true, immediate: false, promptSignIn: false });
     },
-    [scheduleSync]
+    [scheduleSync, setState, showToast]
   );
 
-  const resetTemplatesToOfficial = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      templates: structuredClone(OFFICIAL_TEMPLATES),
-    }));
-    scheduleSync({ program: true, immediate: true, promptSignIn: true });
-    showToast('Modèles réinitialisés au programme officiel Hip Resilience.', 'navy');
-  }, [scheduleSync, showToast]);
+  const resetTemplatesToOfficial = useCallback(
+    (zone: BodyZone) => {
+      setState((prev) => {
+        const zoneTemplates = { ...prev.zoneTemplates };
+        delete zoneTemplates[zone];
+        return { ...prev, zoneTemplates };
+      });
+      scheduleSync({ program: true, immediate: true, promptSignIn: true });
+      showToast(`Modèles ${ZONE_BY_ID[zone].label} réinitialisés au programme officiel.`, 'navy');
+    },
+    [scheduleSync, setState, showToast]
+  );
 
   const countTouchedDays = useCallback(
-    (fromWeek: number, toWeek: number) => {
-      let count = 0;
-      for (const w of state.weeks) {
-        if (w.weekNumber < fromWeek || w.weekNumber > toWeek) continue;
-        for (const d of w.days) {
-          if (isDayTouched(d)) count++;
-        }
-      }
-      return count;
-    },
+    (zone: BodyZone, fromWeek: number, toWeek: number) =>
+      state.weeks
+        .filter((w) => w.weekNumber >= fromWeek && w.weekNumber <= toWeek)
+        .flatMap((w) => w.days)
+        .filter((d) => (d.zone ?? 'hip') === zone && !d.free && isDayTouched(d)).length,
     [state.weeks]
   );
 
   const applyTemplatesToRange = useCallback(
-    (fromWeek: number, toWeek: number, overwriteTouched: boolean) => {
+    (zone: BodyZone, fromWeek: number, toWeek: number, overwriteTouched: boolean) => {
       const affectedWeeks: number[] = [];
       setState((prev) => {
+        const templates = getZoneTemplates(prev.zoneTemplates, zone);
         const nextWeeks = prev.weeks.map((w) => {
           if (w.weekNumber < fromWeek || w.weekNumber > toWeek) return w;
+          // Seules les séances de ce programme sont concernées
+          const concerned = w.days.some((d) => (d.zone ?? 'hip') === zone && !d.free);
+          if (!concerned) return w;
           affectedWeeks.push(w.weekNumber);
 
-          const wuTouched = w.warmup.some(
-            (e) => e.completed || e.completedSets.some(Boolean) || e.notes.trim() !== ''
-          );
-          const nextWarmup =
-            !wuTouched || overwriteTouched
-              ? prev.templates.warmup.map((slot) =>
-                  createEntryFromSlot(slot, `w${w.weekNumber}-wu`, allExercises)
-                )
-              : w.warmup;
-
           const nextDays = w.days.map((d) => {
+            if ((d.zone ?? 'hip') !== zone || d.free) return d;
             if (isDayTouched(d) && !overwriteTouched) return d;
-            return createTrainingDay(
+            const fresh = createTrainingDay(
               w.weekNumber,
               d.dayIndex,
               d.sessionType,
-              prev.templates,
+              zone,
+              templates,
               allExercises
             );
-          }) as [typeof w.days[0], typeof w.days[1], typeof w.days[2]];
-
-          return {
-            ...w,
-            warmup: nextWarmup,
-            days: nextDays,
-          };
+            return d.customSession ? { ...fresh, customSession: true } : fresh;
+          }) as WeekPlan['days'];
+          return { ...w, days: nextDays };
         });
         return { ...prev, weeks: nextWeeks };
       });
+
+      const rangeLabel =
+        fromWeek === toWeek ? `Semaine ${fromWeek}` : `Semaines ${fromWeek} à ${toWeek}`;
+      if (affectedWeeks.length === 0) {
+        showToast(`Aucune séance ${ZONE_BY_ID[zone].label} dans : ${rangeLabel}.`, 'warn');
+        return;
+      }
 
       scheduleSync({
         program: true,
@@ -1563,9 +1733,6 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
         immediate: true,
         promptSignIn: true,
       });
-
-      const rangeLabel =
-        fromWeek === toWeek ? `Semaine ${fromWeek}` : `Semaines ${fromWeek} à ${toWeek}`;
       showToast(
         overwriteTouched
           ? `Modèles appliqués à ${rangeLabel} (toutes séances mises à jour).`
@@ -1573,7 +1740,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
         'ok'
       );
     },
-    [allExercises, scheduleSync, showToast]
+    [allExercises, scheduleSync, setState, showToast]
   );
 
   // Database & 100% Exercise Customization
@@ -1914,20 +2081,21 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const importJSONString = useCallback(
     (raw: string): { ok: boolean; error?: string } => {
       try {
-        const parsed = JSON.parse(raw) as Partial<ProgramState>;
+        const parsed = JSON.parse(raw) as Partial<ProgramState> & {
+          templates?: SessionTemplates;
+        };
         if (!parsed || !Array.isArray(parsed.weeks) || parsed.weeks.length !== 16) {
           return {
             ok: false,
             error:
-              'Le fichier JSON ne correspond pas à une sauvegarde Hip Resilience valide (16 semaines attendues).',
+              'Le fichier JSON ne correspond pas à une sauvegarde valide (16 semaines attendues).',
           };
         }
         const base = createInitialState();
-        const mergedTemplates: SessionTemplates = {
-          warmup: parsed.templates?.warmup ?? base.templates.warmup,
-          sessionA: parsed.templates?.sessionA ?? base.templates.sessionA,
-          sessionB: parsed.templates?.sessionB ?? base.templates.sessionB,
-        };
+        const { templates: legacyTemplates, ...saved } = parsed;
+        // Les sauvegardes d'avant les programmes par zone n'ont que les modèles de la hanche
+        const { hip, ...zones } = parsed.zoneTemplates ?? { hip: legacyTemplates };
+        const imported = readTemplates({ ...hip, programZone: parsed.programZone, zones });
         const mergedExercises = [...OFFICIAL_EXERCISES, ...(parsed.customExercises ?? [])];
         const normalizedWeeks = parsed.weeks.map((wk) => ({
           ...wk,
@@ -1936,16 +2104,16 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
               day,
               wk.weekNumber,
               wk.warmup ?? [],
-              mergedTemplates,
+              getZoneTemplates(imported.zoneTemplates, day.zone ?? 'hip'),
               mergedExercises
             )
           ) as WeekPlan['days'],
         }));
         const merged: ProgramState = {
           ...base,
-          ...parsed,
+          ...saved,
+          ...imported,
           settings: { ...base.settings, ...(parsed.settings ?? {}) },
-          templates: mergedTemplates,
           reflections: { ...base.reflections, ...(parsed.reflections ?? {}) },
           steps: { ...base.steps, ...(parsed.steps ?? {}) },
           customCategories: parsed.customCategories ?? [],
@@ -1972,7 +2140,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
   );
 
   const resetAllProgramData = useCallback(() => {
-    const fresh = createInitialState();
+    const fresh = createInitialState(stateRef.current.programZone);
     setState(fresh);
     scheduleSync({
       program: true,
@@ -2022,6 +2190,8 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
       duplicateFromPreviousSession,
       resetDayToTemplate,
       getExerciseHistory,
+      setProgramZone,
+      setDaySession,
       updateTemplateSlots,
       resetTemplatesToOfficial,
       countTouchedDays,
@@ -2080,6 +2250,8 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
       duplicateFromPreviousSession,
       resetDayToTemplate,
       getExerciseHistory,
+      setProgramZone,
+      setDaySession,
       updateTemplateSlots,
       resetTemplatesToOfficial,
       countTouchedDays,

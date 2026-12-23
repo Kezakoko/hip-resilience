@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { isWarmupEntry } from '../data/templates';
+import { ZONE_BY_ID } from '../data/exercises';
 import { useProgramStore } from '../store/useProgramStore';
 import type { Exercise } from '../types/program';
 import { assessPainTolerance, parseTimerSuggestion } from '../utils/painUtils';
@@ -91,7 +92,7 @@ export const FocusSessionModal: React.FC<FocusSessionModalProps> = ({
                     : 'bg-[#B08D4B] text-[#0E1C33]'
                 }`}
               >
-                Séance {day.sessionType} · Mode Focus
+                Séance {day.sessionType} · {ZONE_BY_ID[day.zone ?? 'hip'].label}
               </span>
               <span className="text-xs text-[#C4D0E2] tabular-nums">
                 {doneSets}/{totalSets} séries

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Activity,
+  ArrowLeftRight,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -11,12 +12,14 @@ import {
   Repeat,
   RotateCcw,
 } from 'lucide-react';
+import { ZONE_BY_ID } from '../data/exercises';
 import { isDayTouched, isWarmupEntry } from '../data/templates';
 import { useProgramStore, type AddRowOptions } from '../store/useProgramStore';
 import type { Exercise, TrainingDay } from '../types/program';
 import { assessPainTolerance } from '../utils/painUtils';
 import { AddRowModal } from './AddRowModal';
 import { ExerciseRow } from './ExerciseRow';
+import { SwapSessionModal } from './SwapSessionModal';
 
 interface SessionCardProps {
   weekNumber: number;
@@ -34,6 +37,8 @@ export const SessionCard: React.FC<SessionCardProps> = ({
   onOpenFocus,
 }) => {
   const {
+    state,
+    getCategoryById,
     duplicateFromPreviousSession,
     resetDayToTemplate,
     toggleDayCompleted,
@@ -44,7 +49,10 @@ export const SessionCard: React.FC<SessionCardProps> = ({
   // Split entries into Optional Warm-Up (WU), Circuit A (A1..A3), and Block B / extra entries
   const warmupEntries = day.entries.filter(isWarmupEntry);
   const circuitEntries = day.entries.filter(
-    (e) => !isWarmupEntry(e) && /^A\d*/i.test(e.blockCode)
+    (e) =>
+      !isWarmupEntry(e) &&
+      /^A\d*/i.test(e.blockCode) &&
+      !(hideOptionalBlocks && e.optional)
   );
   const otherEntries = day.entries.filter(
     (e) => !isWarmupEntry(e) && !/^A\d*/i.test(e.blockCode)
@@ -60,14 +68,16 @@ export const SessionCard: React.FC<SessionCardProps> = ({
   );
 
   const [warmupCollapsed, setWarmupCollapsed] = useState(!hasWarmupActivity);
-  const [optionalCollapsed, setOptionalCollapsed] = useState(false);
+  const [collapsedBlocks, setCollapsedBlocks] = useState<string[]>([]);
   const [addModalBlock, setAddModalBlock] = useState<'B' | 'A' | 'WU' | 'C' | null>(null);
+  const [swapOpen, setSwapOpen] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [painExpanded, setPainExpanded] = useState(
     day.pain.during !== null || day.pain.after24h !== null || day.pain.summary.trim() !== ''
   );
 
   const isA = day.sessionType === 'A';
+  const zone = ZONE_BY_ID[day.zone ?? 'hip'];
 
   const visibleWarmupEntries = hideOptionalBlocks ? [] : warmupEntries;
   const visibleOtherEntries = hideOptionalBlocks
@@ -75,12 +85,14 @@ export const SessionCard: React.FC<SessionCardProps> = ({
     : otherEntries;
   const hiddenOptionalCount =
     (hideOptionalBlocks ? warmupEntries.length : 0) +
-    otherEntries.filter((e) => e.optional).length;
+    day.entries.filter((e) => !isWarmupEntry(e) && e.optional).length;
 
-  const allOtherOptional =
-    visibleOtherEntries.length > 0 && visibleOtherEntries.every((e) => e.optional);
-  const allOtherRequired =
-    visibleOtherEntries.length > 0 && visibleOtherEntries.every((e) => !e.optional);
+  // Un bloc par lettre (B, C, D…), dans l'ordre d'apparition
+  const otherBlocks = new Map<string, typeof visibleOtherEntries>();
+  for (const entry of visibleOtherEntries) {
+    const letter = entry.blockCode.charAt(0).toUpperCase();
+    otherBlocks.set(letter, [...(otherBlocks.get(letter) ?? []), entry]);
+  }
 
   const completedWarmupCount = warmupEntries.filter((e) => e.completed).length;
 
@@ -103,12 +115,46 @@ export const SessionCard: React.FC<SessionCardProps> = ({
     if (options.blockGroup === 'WU') {
       setWarmupCollapsed(false);
     } else if (options.blockGroup === 'B' || options.blockGroup === 'C') {
-      setOptionalCollapsed(false);
+      const letter = options.blockGroup;
+      setCollapsedBlocks((prev) => prev.filter((l) => l !== letter));
     }
   };
 
+  const swapModal = swapOpen && (
+    <SwapSessionModal weekNumber={weekNumber} day={day} onClose={() => setSwapOpen(false)} />
+  );
+
+  if (day.free && day.entries.length === 0) {
+    return (
+      <>
+        <article className="clinical-card rounded-xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-[#C7D0DF]">
+          <div>
+            <h4 className="text-sm font-bold text-[#0E1C33] tabular-nums">
+              Jour {day.dayIndex} — libre
+            </h4>
+            <p className="text-xs text-[#526075] mt-0.5">
+              Le programme {zone.label} prévoit moins de séances. Gardez ce jour en repos ou
+              placez-y une séance d’un autre programme.
+            </p>
+          </div>
+          <button
+            id={`swap-day-w${weekNumber}-d${day.dayIndex}`}
+            type="button"
+            onClick={() => setSwapOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white hover:bg-[#EEF2F7] text-[#142644] border border-[#D4DCE9] text-xs font-semibold cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5 text-[#B08D4B]" />
+            Ajouter une séance
+          </button>
+        </article>
+        {swapModal}
+      </>
+    );
+  }
+
   return (
     <>
+      {swapModal}
       <article
         className={`clinical-card rounded-xl overflow-hidden border-l-4 ${
           isA ? 'border-l-[#142644]' : 'border-l-[#B08D4B]'
@@ -133,8 +179,13 @@ export const SessionCard: React.FC<SessionCardProps> = ({
             SÉANCE {day.sessionType}
           </span>
           <h4 className="text-sm sm:text-[15px] font-bold text-[#0E1C33] tabular-nums">
-            Jour {day.dayIndex} ({day.sessionType})
+            Jour {day.dayIndex} · {zone.label}
           </h4>
+          {(day.customSession || zone.id !== state.programZone) && (
+            <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-white text-[#8C6D32] border border-[#DFD3BA]">
+              {zone.id !== state.programZone ? 'Autre programme' : 'Séance choisie'}
+            </span>
+          )}
           <span className="text-xs text-[#526075] tabular-nums">
             {completedRequiredCount}/{requiredCount} ex. principaux
           </span>
@@ -142,6 +193,17 @@ export const SessionCard: React.FC<SessionCardProps> = ({
 
         {/* Session Actions */}
         <div className="flex items-center gap-1.5 flex-wrap">
+          <button
+            id={`swap-day-w${weekNumber}-d${day.dayIndex}`}
+            type="button"
+            onClick={() => setSwapOpen(true)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/85 hover:bg-white text-[#142644] border border-[#D4DCE9] text-[11px] font-semibold transition-colors cursor-pointer"
+            title="Choisir une autre séance pour ce jour, de n’importe quel programme"
+          >
+            <ArrowLeftRight className="w-3.5 h-3.5 text-[#B08D4B]" />
+            <span>Changer</span>
+          </button>
+
           <button
             type="button"
             onClick={() => duplicateFromPreviousSession(weekNumber, day.dayIndex)}
@@ -198,7 +260,7 @@ export const SessionCard: React.FC<SessionCardProps> = ({
         <div className="px-4 py-2.5 bg-[#F8EEEE] border-b border-[#E4C5C5] flex flex-wrap items-center justify-between gap-2.5 text-xs">
           <span className="text-[#7A3232] font-medium">
             Réinitialiser le <strong>Jour {day.dayIndex} (Séance {day.sessionType})</strong> ? Les
-            lignes supprimées (WU / B1) seront restaurées et les coches/notes de ce jour seront
+            lignes supprimées seront restaurées et les coches/notes de ce jour seront
             effacées.
           </span>
           <div className="flex items-center gap-2 shrink-0">
@@ -319,11 +381,15 @@ export const SessionCard: React.FC<SessionCardProps> = ({
                 className={`w-3.5 h-3.5 ${isA ? 'text-[#142644]' : 'text-[#B08D4B]'}`}
               />
               <span>
-                Circuit {circuitEntries.map((e) => e.blockCode).join(' → ')}
+                {circuitEntries.length > 1 ? 'Circuit' : 'Bloc'}{' '}
+                {circuitEntries.map((e) => e.blockCode).join(' → ')}
               </span>
-              <span className="hidden sm:inline font-normal text-[#526075]">
-                — Enchaîner 1 série de chaque exercice, puis répéter avant de passer au bloc B
-              </span>
+              {circuitEntries.length > 1 && (
+                <span className="hidden sm:inline font-normal text-[#526075]">
+                  — Enchaîner 1 série de chaque exercice, puis répéter avant de passer au bloc
+                  suivant
+                </span>
+              )}
             </div>
           </div>
 
@@ -347,62 +413,68 @@ export const SessionCard: React.FC<SessionCardProps> = ({
         </div>
       )}
 
-      {/* Block B / Optional & Extra Entries */}
-      {visibleOtherEntries.length > 0 && (
-        <div className="border-b border-[#E2E6EE]">
-          <button
-            type="button"
-            onClick={() => setOptionalCollapsed((v) => !v)}
-            className="w-full px-3.5 py-1.5 bg-[#F5EFE2]/55 hover:bg-[#F5EFE2]/80 border-b border-[#DFD3BA]/60 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-2 flex-wrap">
-              {allOtherOptional ? (
-                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#F5EFE2] text-[#8C6D32] border border-[#DFD3BA]">
-                  Optionnel
+      {/* Blocs suivants (B, C, D…) */}
+      {[...otherBlocks].map(([letter, entries]) => {
+        const allOptional = entries.every((e) => e.optional);
+        const allRequired = entries.every((e) => !e.optional);
+        const collapsed = collapsedBlocks.includes(letter);
+        const names = [
+          ...new Set(entries.map((e) => getCategoryById(e.categoryId)?.shortName ?? e.blockCode)),
+        ];
+        return (
+          <div key={letter} className="border-b border-[#E2E6EE]">
+            <button
+              type="button"
+              aria-expanded={!collapsed}
+              onClick={() =>
+                setCollapsedBlocks((prev) =>
+                  collapsed ? prev.filter((l) => l !== letter) : [...prev, letter]
+                )
+              }
+              className={`w-full px-3.5 py-1.5 border-b flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                allOptional
+                  ? 'bg-[#F5EFE2]/55 hover:bg-[#F5EFE2]/80 border-[#DFD3BA]/60'
+                  : 'bg-[#FAFBFD] hover:bg-[#EEF2F7] border-[#EEF2F7]'
+              }`}
+            >
+              <div className="flex items-center gap-2 flex-wrap">
+                {!allRequired && (
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#F5EFE2] text-[#8C6D32] border border-[#DFD3BA]">
+                    {allOptional ? 'Optionnel' : 'Principal & Optionnel'}
+                  </span>
+                )}
+                <span className="text-[11px] font-semibold text-[#0E1C33]">
+                  Bloc {letter} — {names.join(', ')}
                 </span>
-              ) : allOtherRequired ? (
-                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#EEF2F7] text-[#142644] border border-[#D4DDE9]">
-                  Principal
-                </span>
-              ) : (
-                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-white text-[#142644] border border-[#DFD3BA]">
-                  Principal &amp; Optionnel
-                </span>
-              )}
-              <span className="text-[11px] font-semibold text-[#0E1C33]">
-                Bloc B — Équilibre dynamique &amp; compléments ({visibleOtherEntries.length})
+              </div>
+              <span className="text-[11px] font-medium text-[#8C6D32] flex items-center gap-1 shrink-0">
+                {collapsed ? 'Déplier' : 'Replier'}
+                {collapsed ? (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                )}
               </span>
-              <span className="hidden md:inline text-[11px] text-[#526075]">
-                — À effectuer seul après le circuit A
-              </span>
-            </div>
-            <span className="text-[11px] font-medium text-[#8C6D32] flex items-center gap-1 shrink-0">
-              {optionalCollapsed ? 'Déplier' : 'Replier'}
-              {optionalCollapsed ? (
-                <ChevronDown className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronUp className="w-3.5 h-3.5" />
-              )}
-            </span>
-          </button>
+            </button>
 
-          {!optionalCollapsed && (
-            <div className="divide-y divide-[#EEF2F7]">
-              {visibleOtherEntries.map((entry) => (
-                <ExerciseRow
-                  key={entry.id}
-                  weekNumber={weekNumber}
-                  target={day.dayIndex}
-                  sessionType={day.sessionType}
-                  entry={entry}
-                  canRemove={true}
-                  onInspectExercise={onInspectExercise}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+            {!collapsed && (
+              <div className="divide-y divide-[#EEF2F7]">
+                {entries.map((entry) => (
+                  <ExerciseRow
+                    key={entry.id}
+                    weekNumber={weekNumber}
+                    target={day.dayIndex}
+                    sessionType={day.sessionType}
+                    entry={entry}
+                    canRemove={true}
+                    onInspectExercise={onInspectExercise}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
 
       {/* Footer: Add row + Douleur & Règle des 24 heures */}
       <div className="px-3.5 py-2.5 bg-[#FAFBFD] space-y-2.5">
@@ -419,7 +491,7 @@ export const SessionCard: React.FC<SessionCardProps> = ({
             </button>
             {hideOptionalBlocks && hiddenOptionalCount > 0 && (
               <span className="text-[11px] text-[#8C6D32]">
-                {hiddenOptionalCount} bloc(s) WU/B1 optionnel(s) masqué(s)
+                {hiddenOptionalCount} bloc(s) optionnel(s) masqué(s)
               </span>
             )}
           </div>

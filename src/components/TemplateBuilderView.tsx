@@ -12,12 +12,17 @@ import {
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
-import { BODY_ZONES, getCategoryZone, SCOPE_LABELS } from '../data/exercises';
+import { BODY_ZONES, getCategoryZone, SCOPE_LABELS, ZONE_BY_ID } from '../data/exercises';
+import { getZoneTemplates } from '../data/templates';
 import { useProgramStore } from '../store/useProgramStore';
-import type { SessionTemplates, TemplateSlot } from '../types/program';
+import type { BodyZone, SessionTemplates, TemplateSlot } from '../types/program';
 import { WheelValuePicker } from './WheelValuePicker';
+import { ZoneTabs } from './ZoneTabs';
 
-const BLOCK_CODE_OPTIONS = ['WU', 'A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'C1', 'C2'];
+const BLOCK_CODE_OPTIONS = [
+  'WU',
+  ...['A', 'B', 'C', 'D', 'E'].flatMap((l) => [1, 2, 3, 4].map((n) => `${l}${n}`)),
+];
 
 type ScopeKey = keyof SessionTemplates;
 
@@ -38,6 +43,7 @@ export const TemplateBuilderView: React.FC = () => {
     applyTemplatesToRange,
   } = useProgramStore();
 
+  const [zone, setZone] = useState<BodyZone>(state.programZone);
   const [activeScope, setActiveScope] = useState<ScopeKey>('sessionA');
   const [targetWeek, setTargetWeek] = useState<number>(state.settings.startWeek);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -45,11 +51,16 @@ export const TemplateBuilderView: React.FC = () => {
   const [pendingApply, setPendingApply] = useState<PendingApplyState | null>(null);
   const [confirmOfficialReset, setConfirmOfficialReset] = useState(false);
 
-  const slots = state.templates[activeScope];
+  const templates = getZoneTemplates(state.zoneTemplates, zone);
+  const slots = templates[activeScope] ?? [];
+  const slotNames = (key: ScopeKey) =>
+    (templates[key] ?? [])
+      .map((s) => allCategories.find((c) => c.id === s.categoryId)?.shortName ?? s.categoryId)
+      .join(', ');
 
   const handleUpdateSlot = (slotId: string, patch: Partial<TemplateSlot>) => {
     const next = slots.map((s) => (s.id === slotId ? { ...s, ...patch } : s));
-    updateTemplateSlots(activeScope, next);
+    updateTemplateSlots(zone, activeScope, next);
   };
 
   const handleSelectDefaultExercise = (slotId: string, exerciseId: string) => {
@@ -72,7 +83,7 @@ export const TemplateBuilderView: React.FC = () => {
     const next = [...slots];
     const [moved] = next.splice(index, 1);
     next.splice(targetIdx, 0, moved);
-    updateTemplateSlots(activeScope, next);
+    updateTemplateSlots(zone, activeScope, next);
   };
 
   const handleDrop = (targetIdx: number) => {
@@ -84,7 +95,7 @@ export const TemplateBuilderView: React.FC = () => {
     const next = [...slots];
     const [moved] = next.splice(dragIndex, 1);
     next.splice(targetIdx, 0, moved);
-    updateTemplateSlots(activeScope, next);
+    updateTemplateSlots(zone, activeScope, next);
     setDragIndex(null);
     setDragOverIndex(null);
   };
@@ -96,12 +107,11 @@ export const TemplateBuilderView: React.FC = () => {
         : slots.some((s) => s.blockCode === 'B1')
           ? 'B2'
           : 'A4';
-    const defaultCat =
-      activeScope === 'warmup'
-        ? 'wu_hamstring'
-        : activeScope === 'sessionA'
-          ? 'a_side_plank_abduction'
-          : 'b_split_squat';
+    const scopeOfTab = { warmup: 'WU', sessionA: 'A', sessionB: 'B', sessionC: 'C' } as const;
+    const inZone = allCategories.filter((c) => getCategoryZone(c) === zone);
+    const defaultCat = (
+      inZone.find((c) => c.sessionScope === scopeOfTab[activeScope]) ?? inZone[0]
+    ).id;
 
     const created: TemplateSlot = {
       id: `slot-custom-${Date.now()}`,
@@ -112,22 +122,23 @@ export const TemplateBuilderView: React.FC = () => {
       defaultRest: activeScope === 'warmup' ? 'as needed' : '1-2 min',
       optional: activeScope === 'warmup' || defaultBlock.startsWith('B') || defaultBlock.startsWith('C'),
     };
-    updateTemplateSlots(activeScope, [...slots, created]);
+    updateTemplateSlots(zone, activeScope, [...slots, created]);
   };
 
   const handleDeleteSlot = (slotId: string) => {
     updateTemplateSlots(
+      zone,
       activeScope,
       slots.filter((s) => s.id !== slotId)
     );
   };
 
   const requestApply = (fromWeek: number, toWeek: number) => {
-    const touchedCount = countTouchedDays(fromWeek, toWeek);
+    const touchedCount = countTouchedDays(zone, fromWeek, toWeek);
     if (touchedCount > 0) {
       setPendingApply({ fromWeek, toWeek, touchedCount });
     } else {
-      applyTemplatesToRange(fromWeek, toWeek, false);
+      applyTemplatesToRange(zone, fromWeek, toWeek, false);
     }
   };
 
@@ -137,19 +148,25 @@ export const TemplateBuilderView: React.FC = () => {
   > = {
     sessionA: {
       title: 'Modèle Séance A',
-      subtitle: 'Par défaut : Circuit A1–A3 (Abduction / Ischios / Flexion) + B1 Équilibre 1 (Optionnel).',
+      subtitle: slotNames('sessionA'),
       badge: 'SÉANCE A',
       accentBorder: 'border-l-[#142644]',
     },
     sessionB: {
       title: 'Modèle Séance B',
-      subtitle: 'Par défaut : Circuit A1–A3 (Split Squat / Adduction / Bridge) + B1 Équilibre 2 (Optionnel).',
+      subtitle: slotNames('sessionB'),
       badge: 'SÉANCE B',
+      accentBorder: 'border-l-[#B08D4B]',
+    },
+    sessionC: {
+      title: 'Modèle Séance C',
+      subtitle: slotNames('sessionC'),
+      badge: 'SÉANCE C',
       accentBorder: 'border-l-[#B08D4B]',
     },
     warmup: {
       title: 'Modèle Échauffement Dynamique (WU)',
-      subtitle: 'Par défaut : 3 blocs optionnels (Ischios, Rotation hanche, Adducteurs).',
+      subtitle: slotNames('warmup'),
       badge: 'WU OPTIONNEL',
       accentBorder: 'border-l-[#526075]',
     },
@@ -166,7 +183,7 @@ export const TemplateBuilderView: React.FC = () => {
               Constructeur de modèles
             </div>
             <h2 className="text-xl font-extrabold text-[#0E1C33] mt-0.5">
-              Personnaliser les Séances A, B &amp; Échauffement
+              Modèles de séances — {ZONE_BY_ID[zone].label}
             </h2>
             <p className="text-sm text-[#526075] mt-1">
               Ajoutez, remplacez, réordonnez (glisser-déposer ou flèches) ou supprimez des emplacements d’exercices, puis appliquez vos modèles en toute sécurité.
@@ -190,7 +207,7 @@ export const TemplateBuilderView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    resetTemplatesToOfficial();
+                    resetTemplatesToOfficial(zone);
                     setConfirmOfficialReset(false);
                   }}
                   className="px-2.5 py-1 rounded bg-[#142644] text-white font-semibold cursor-pointer"
@@ -209,6 +226,16 @@ export const TemplateBuilderView: React.FC = () => {
           </div>
         </div>
 
+        <ZoneTabs
+          idPrefix="template"
+          value={zone}
+          onChange={(next) => {
+            setZone(next);
+            setActiveScope('sessionA');
+            setPendingApply(null);
+          }}
+        />
+
         {/* Scope Tabs */}
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#EEF2F7]">
           <button
@@ -220,7 +247,7 @@ export const TemplateBuilderView: React.FC = () => {
                 : 'bg-white text-[#0E1C33] border-[#E2E6EE] hover:border-[#142644]'
             }`}
           >
-            Séance A ({state.templates.sessionA.length} blocs)
+            Séance A ({templates.sessionA.length} blocs)
           </button>
           <button
             type="button"
@@ -231,8 +258,21 @@ export const TemplateBuilderView: React.FC = () => {
                 : 'bg-white text-[#0E1C33] border-[#E2E6EE] hover:border-[#B08D4B]'
             }`}
           >
-            Séance B ({state.templates.sessionB.length} blocs)
+            Séance B ({templates.sessionB.length} blocs)
           </button>
+          {templates.sessionC && (
+            <button
+              type="button"
+              onClick={() => setActiveScope('sessionC')}
+              className={`px-4 py-2 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                activeScope === 'sessionC'
+                  ? 'bg-[#B08D4B] text-[#0E1C33] border-[#B08D4B]'
+                  : 'bg-white text-[#0E1C33] border-[#E2E6EE] hover:border-[#B08D4B]'
+              }`}
+            >
+              Séance C ({templates.sessionC.length} blocs)
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setActiveScope('warmup')}
@@ -243,7 +283,7 @@ export const TemplateBuilderView: React.FC = () => {
             }`}
           >
             <Flame className="w-3.5 h-3.5 text-[#B08D4B]" />
-            Échauffement WU ({state.templates.warmup.length} blocs)
+            Échauffement WU ({templates.warmup.length} blocs)
           </button>
         </div>
       </div>
@@ -357,6 +397,9 @@ export const TemplateBuilderView: React.FC = () => {
 
                   {/* Default Category */}
                   <div>
+                    {slot.fromWeek && (
+                      <p className="text-[11px] text-[#8C6D32]">Dès la semaine {slot.fromWeek}</p>
+                    )}
                     <label className="block text-[10px] font-bold uppercase tracking-wider text-[#526075] mb-1">
                       Catégorie par défaut
                     </label>
@@ -497,7 +540,7 @@ export const TemplateBuilderView: React.FC = () => {
               Application maîtrisée au planning
             </div>
             <p className="text-xs text-[#526075]">
-              Appliquez vos modèles actuels (WU, Séance A et Séance B) à une semaine précise ou à toute la suite de votre programme. Les séances déjà remplies ou cochées ne sont jamais écrasées sans votre confirmation explicite.
+              Appliquez ces modèles aux séances {ZONE_BY_ID[zone].label} d’une semaine précise ou de toute la suite de votre planning. Les séances déjà remplies ou cochées ne sont jamais écrasées sans votre confirmation explicite.
             </p>
           </div>
 
@@ -579,7 +622,7 @@ export const TemplateBuilderView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    applyTemplatesToRange(pendingApply.fromWeek, pendingApply.toWeek, false);
+                    applyTemplatesToRange(zone, pendingApply.fromWeek, pendingApply.toWeek, false);
                     setPendingApply(null);
                   }}
                   className="w-full text-left px-4 py-3 rounded-lg bg-[#EEF2F7] hover:bg-[#E1E9F4] border border-[#142644] text-[#0E1C33] transition-colors cursor-pointer"
@@ -595,7 +638,7 @@ export const TemplateBuilderView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    applyTemplatesToRange(pendingApply.fromWeek, pendingApply.toWeek, true);
+                    applyTemplatesToRange(zone, pendingApply.fromWeek, pendingApply.toWeek, true);
                     setPendingApply(null);
                   }}
                   className="w-full text-left px-4 py-3 rounded-lg bg-[#F8EEEE] hover:bg-[#F3E2E2] border border-[#E4C5C5] text-[#9E4747] transition-colors cursor-pointer"

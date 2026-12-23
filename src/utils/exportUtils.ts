@@ -1,3 +1,4 @@
+import { APP_SLUG } from '../data/brand';
 import { getCategoryZone, ZONE_BY_ID } from '../data/exercises';
 import { getWeekDateRange, isWarmupEntry } from '../data/templates';
 import type { Exercise, ExerciseCategory, ProgramState } from '../types/program';
@@ -27,7 +28,7 @@ export function exportProgramAsJSON(state: ProgramState) {
   const payload = JSON.stringify(state, null, 2);
   triggerFileDownload(
     payload,
-    `hip-resilience-sauvegarde-${dateStamp}.json`,
+    `${APP_SLUG}-sauvegarde-${dateStamp}.json`,
     'application/json;charset=utf-8'
   );
 }
@@ -148,7 +149,7 @@ export function exportProgramAsCSV(
   const dateStamp = new Date().toISOString().slice(0, 10);
   triggerFileDownload(
     csvContent,
-    `hip-resilience-journal-${dateStamp}.csv`,
+    `${APP_SLUG}-journal-${dateStamp}.csv`,
     'text/csv;charset=utf-8'
   );
 }

@@ -1,3 +1,4 @@
+import { APP_NAME } from './data/brand';
 import React, { useState } from 'react';
 import { ChronoRpeView } from './components/ChronoRpeView';
 import { DatabaseView } from './components/DatabaseView';
@@ -50,7 +51,7 @@ const HipResilienceShell: React.FC = () => {
       <footer className="border-t border-[#E2E6EE] bg-white/80 py-4 px-4 sm:px-6 no-print">
         <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#526075]">
           <span>
-            <strong className="text-[#0E1C33]">Hip Resilience</strong> — Préparation complète (Renforcement · ChronoRPE · Planification Course × Vélo)
+            <strong className="text-[#0E1C33]">{APP_NAME}</strong> — Préparation complète (Renforcement · ChronoRPE · Planification Course × Vélo)
           </span>
           <span>
             Synchronisation multi-appareils sur votre compte · Exports JSON, CSV, TSV &amp; PDF

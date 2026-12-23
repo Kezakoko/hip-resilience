@@ -58,11 +58,11 @@ export const AddRowModal: React.FC<AddRowModalProps> = ({
     return day.sessionType === 'A' ? 'a_hip_flexion' : 'b_bridge';
   };
 
-  const [zone, setZone] = useState<BodyZone>('hip');
+  const [zone, setZone] = useState<BodyZone>(day.zone ?? 'hip');
   const [blockGroup, setBlockGroup] = useState<BlockGroup>(initialBlockGroup);
   const [optional, setOptional] = useState<boolean>(initialBlockGroup !== 'A');
   const [categoryId, setCategoryId] = useState<string>(() =>
-    pickDefaultCategory(initialBlockGroup, 'hip')
+    pickDefaultCategory(initialBlockGroup, day.zone ?? 'hip')
   );
   const [exerciseId, setExerciseId] = useState<string | null>(null);
 
@@ -71,11 +71,11 @@ export const AddRowModal: React.FC<AddRowModalProps> = ({
     if (!open) return;
     setBlockGroup(initialBlockGroup);
     setOptional(initialBlockGroup !== 'A');
-    setZone('hip');
-    setCategoryId(pickDefaultCategory(initialBlockGroup, 'hip'));
+    setZone(day.zone ?? 'hip');
+    setCategoryId(pickDefaultCategory(initialBlockGroup, day.zone ?? 'hip'));
     setExerciseId(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initialBlockGroup, day.id]);
+  }, [open, initialBlockGroup, day.id, day.zone]);
 
   // Close on Escape
   useEffect(() => {

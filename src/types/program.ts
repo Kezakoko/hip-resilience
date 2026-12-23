@@ -1,4 +1,4 @@
-export type SessionType = 'A' | 'B';
+export type SessionType = 'A' | 'B' | 'C';
 /** Zone du corps : chaque zone possède sa propre base d'exercices, séparée des autres */
 export type BodyZone = 'hip' | 'knee' | 'ankle' | 'low_back' | 'foot';
 /** WU = échauffement, A/B/C = séances, MOB = mobilité optionnelle, DAILY = routine quotidienne */
@@ -103,12 +103,16 @@ export interface TemplateSlot {
   defaultRest: string;
   optional: boolean;
   label?: string;
+  /** Première semaine où l'emplacement apparaît (ex. pliométrie) ; absent = dès la semaine 1 */
+  fromWeek?: number;
 }
 
 export interface SessionTemplates {
   warmup: TemplateSlot[];
   sessionA: TemplateSlot[];
   sessionB: TemplateSlot[];
+  /** Seulement pour les programmes à trois séances différentes */
+  sessionC?: TemplateSlot[];
 }
 
 export interface ExerciseEntry {
@@ -137,6 +141,12 @@ export interface TrainingDay {
   id: string; // e.g. 'w1-d1'
   dayIndex: 1 | 2 | 3;
   sessionType: SessionType;
+  /** Programme d'où vient la séance (absent sur les anciennes sauvegardes : hanche) */
+  zone?: BodyZone;
+  /** Séance choisie à la main pour ce jour : le programme ne la remplace pas */
+  customSession?: boolean;
+  /** Jour sans séance prévue par le programme (ex. 3e jour du programme genou) */
+  free?: boolean;
   date?: string; // ISO YYYY-MM-DD optionnel si l'utilisateur la renseigne
   entries: ExerciseEntry[];
   pain: PainLog;
@@ -220,7 +230,10 @@ export interface ProgramState {
   exerciseOverrides: Record<string, ExerciseOverride>;
   /** Surcharges d'URL vidéo héritées (fusionnées automatiquement dans exerciseOverrides) */
   exerciseVideoOverrides: Record<string, string>;
-  templates: SessionTemplates;
+  /** Programme en cours */
+  programZone: BodyZone;
+  /** Modèles de séances personnalisés, par programme (absent = modèle officiel) */
+  zoneTemplates: Partial<Record<BodyZone, SessionTemplates>>;
   weeks: WeekPlan[]; // toujours 16 éléments (semaines 1..16)
   reflections: GoalReflections;
   steps: Record<number, StepWeekRecord>; // 1..16

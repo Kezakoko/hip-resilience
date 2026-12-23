@@ -1,4 +1,5 @@
 import type {
+  BodyZone,
   Exercise,
   ExerciseEntry,
   ProgramSettings,
@@ -10,8 +11,9 @@ import type {
   TrainingDay,
   WeekPlan,
 } from '../types/program';
+import { FIXED_WEEK_SESSIONS, ZONE_SESSION_TEMPLATES } from './zoneTemplates';
 
-export const OFFICIAL_TEMPLATES: SessionTemplates = {
+const HIP_TEMPLATES: SessionTemplates = {
   warmup: [
     {
       id: 'slot-wu-hamstring',
@@ -130,6 +132,52 @@ export const OFFICIAL_TEMPLATES: SessionTemplates = {
   ],
 };
 
+export const OFFICIAL_TEMPLATES: Record<BodyZone, SessionTemplates> = {
+  hip: HIP_TEMPLATES,
+  ...ZONE_SESSION_TEMPLATES,
+};
+
+export function getZoneTemplates(
+  zoneTemplates: Partial<Record<BodyZone, SessionTemplates>>,
+  zone: BodyZone
+): SessionTemplates {
+  return zoneTemplates[zone] ?? OFFICIAL_TEMPLATES[zone];
+}
+
+/** Séances proposées par un programme : A et B, plus C s'il en a une */
+export function getSessionTypes(templates: SessionTemplates): SessionType[] {
+  return templates.sessionC ? ['A', 'B', 'C'] : ['A', 'B'];
+}
+
+/**
+ * Emplacements d'une séance pour une semaine donnée. Tant que la pliométrie n'a pas commencé,
+ * le bloc A est vide : les blocs suivants remontent d'une lettre, comme dans le programme.
+ */
+export function getSessionSlots(
+  templates: SessionTemplates,
+  sessionType: SessionType,
+  weekNumber: number
+): TemplateSlot[] {
+  const all =
+    (sessionType === 'A'
+      ? templates.sessionA
+      : sessionType === 'B'
+        ? templates.sessionB
+        : templates.sessionC) ?? [];
+  const slots = all.filter((s) => (s.fromWeek ?? 1) <= weekNumber);
+  const hasBlockA = (list: TemplateSlot[]) => list.some((s) => /^A/i.test(s.blockCode));
+  if (slots.length === all.length || !hasBlockA(all) || hasBlockA(slots)) return slots;
+  return slots.map((s) =>
+    /^[B-Z]\d/i.test(s.blockCode)
+      ? {
+          ...s,
+          blockCode:
+            String.fromCharCode(s.blockCode.toUpperCase().charCodeAt(0) - 1) + s.blockCode.slice(1),
+        }
+      : s
+  );
+}
+
 /** Déduit le nombre de pastilles de séries cliquables depuis une chaîne comme "3", "3-4", "2-3", "4" */
 export function parseSetCount(setsStr: string): number {
   const matches = setsStr.match(/\d+/g);
@@ -147,12 +195,15 @@ export function resizeCompletedSets(current: boolean[], targetCount: number): bo
   return next;
 }
 
-/** Détermine l'alternance [Jour 1, Jour 2, Jour 3] d'une semaine donnée selon la semaine de départ et le motif de départ */
+/** Détermine l'alternance [Jour 1, Jour 2, Jour 3] d'une semaine donnée selon le programme, la semaine de départ et le motif de départ (null = jour libre) */
 export function getWeekSessionTypes(
   weekNumber: number,
   startWeek: number,
-  startPattern: StartPattern
-): [SessionType, SessionType, SessionType] {
+  startPattern: StartPattern,
+  zone: BodyZone
+): [SessionType | null, SessionType | null, SessionType | null] {
+  const fixed = FIXED_WEEK_SESSIONS[zone];
+  if (fixed) return fixed;
   const offset = weekNumber - startWeek;
   const isSameParityAsStart = Math.abs(offset) % 2 === 0;
   const pattern = isSameParityAsStart
@@ -201,20 +252,23 @@ export function isWarmupEntry(entry: Pick<ExerciseEntry, 'blockCode'>): boolean 
 export function createTrainingDay(
   weekNumber: number,
   dayIndex: 1 | 2 | 3,
-  sessionType: SessionType,
+  sessionType: SessionType | null,
+  zone: BodyZone,
   templates: SessionTemplates,
   allExercises: Exercise[]
 ): TrainingDay {
-  const slots = sessionType === 'A' ? templates.sessionA : templates.sessionB;
   const prefix = `w${weekNumber}-d${dayIndex}`;
-  const warmupEntries = templates.warmup.map((slot) =>
-    createEntryFromSlot(slot, `${prefix}-wu`, allExercises)
-  );
+  const warmupEntries = sessionType
+    ? templates.warmup.map((slot) => createEntryFromSlot(slot, `${prefix}-wu`, allExercises))
+    : [];
+  const slots = sessionType ? getSessionSlots(templates, sessionType, weekNumber) : [];
   const mainEntries = slots.map((slot) => createEntryFromSlot(slot, prefix, allExercises));
   return {
     id: prefix,
     dayIndex,
-    sessionType,
+    sessionType: sessionType ?? 'A',
+    zone,
+    ...(sessionType ? {} : { free: true }),
     entries: [...warmupEntries, ...mainEntries],
     pain: {
       during: null,
@@ -273,13 +327,15 @@ export function ensureDayWarmupEntries(
 export function buildWeekPlan(
   weekNumber: number,
   settings: ProgramSettings,
+  zone: BodyZone,
   templates: SessionTemplates,
   allExercises: Exercise[]
 ): WeekPlan {
   const sessionTypes = getWeekSessionTypes(
     weekNumber,
     settings.startWeek,
-    settings.startPattern
+    settings.startPattern,
+    zone
   );
   return {
     weekNumber,
@@ -288,20 +344,21 @@ export function buildWeekPlan(
     ),
     warmupCollapsed: false,
     days: [
-      createTrainingDay(weekNumber, 1, sessionTypes[0], templates, allExercises),
-      createTrainingDay(weekNumber, 2, sessionTypes[1], templates, allExercises),
-      createTrainingDay(weekNumber, 3, sessionTypes[2], templates, allExercises),
+      createTrainingDay(weekNumber, 1, sessionTypes[0], zone, templates, allExercises),
+      createTrainingDay(weekNumber, 2, sessionTypes[1], zone, templates, allExercises),
+      createTrainingDay(weekNumber, 3, sessionTypes[2], zone, templates, allExercises),
     ],
   };
 }
 
 export function buildAll16Weeks(
   settings: ProgramSettings,
+  zone: BodyZone,
   templates: SessionTemplates,
   allExercises: Exercise[]
 ): WeekPlan[] {
   return Array.from({ length: 16 }, (_, idx) =>
-    buildWeekPlan(idx + 1, settings, templates, allExercises)
+    buildWeekPlan(idx + 1, settings, zone, templates, allExercises)
   );
 }
 
@@ -343,6 +400,24 @@ export function getWeekDateRange(
     end,
     label: `${fmt.format(start)} – ${fmt.format(end)}`,
   };
+}
+
+/** Un jour libre sans exercice ne compte pas dans les séances de la semaine */
+export function isPlannedDay(day: TrainingDay): boolean {
+  return !day.free || day.entries.length > 0;
+}
+
+/** Vrai si la séance a été commencée ou notée (choisir un exercice ne suffit pas) */
+export function isDayStarted(day: TrainingDay): boolean {
+  return (
+    day.completed ||
+    day.pain.during !== null ||
+    day.pain.after24h !== null ||
+    day.pain.summary.trim() !== '' ||
+    day.entries.some(
+      (e) => e.completed || e.completedSets.some(Boolean) || e.notes.trim() !== ''
+    )
+  );
 }
 
 /** Détermine si un jour ou une semaine contient déjà des saisies/validations de l'utilisateur */

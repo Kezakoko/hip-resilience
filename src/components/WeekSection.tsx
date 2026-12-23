@@ -1,6 +1,6 @@
 import React from 'react';
 import { CalendarDays } from 'lucide-react';
-import { getWeekDateRange } from '../data/templates';
+import { getWeekDateRange, isPlannedDay } from '../data/templates';
 import { useProgramStore } from '../store/useProgramStore';
 import type { Exercise, WeekPlan } from '../types/program';
 import { SessionCard } from './SessionCard';
@@ -30,7 +30,8 @@ export const WeekSection: React.FC<WeekSectionProps> = ({
   );
 
   const completedDays = week.days.filter((d) => d.completed).length;
-  const patternStr = week.days.map((d) => d.sessionType).join(' · ');
+  const plannedDays = week.days.filter(isPlannedDay);
+  const patternStr = plannedDays.map((d) => d.sessionType).join(' · ');
 
   return (
     <section
@@ -70,7 +71,7 @@ export const WeekSection: React.FC<WeekSectionProps> = ({
         {/* Weekly Completion Progress */}
         <div className="flex items-center gap-2.5">
           <div className="flex items-center gap-1">
-            {week.days.map((d) => (
+            {plannedDays.map((d) => (
               <span
                 key={d.id}
                 title={`Jour ${d.dayIndex} (${d.sessionType}) — ${
@@ -87,7 +88,7 @@ export const WeekSection: React.FC<WeekSectionProps> = ({
             ))}
           </div>
           <span className="text-xs font-bold text-[#0E1C33] tabular-nums">
-            {completedDays}/3 séances
+            {completedDays}/{plannedDays.length} séances
           </span>
         </div>
       </div>
@@ -96,7 +97,7 @@ export const WeekSection: React.FC<WeekSectionProps> = ({
       <div className="space-y-4">
         {week.days.map((day) => (
           <SessionCard
-            key={day.id}
+            key={`${day.id}-${day.zone ?? 'hip'}-${day.sessionType}`}
             weekNumber={week.weekNumber}
             day={day}
             hideOptionalBlocks={settings.hideOptionalBlocks}
