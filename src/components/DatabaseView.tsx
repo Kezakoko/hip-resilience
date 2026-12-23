@@ -771,7 +771,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ onInspectExercise })
       {/* Unified Create / Full Edit Modal (for Official AND Custom Exercises) */}
       {formOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#0E1C33]/45 backdrop-blur-[2px]"
+          className="safe-overlay fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#0E1C33]/45 backdrop-blur-[2px]"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setFormOpen(false);
           }}

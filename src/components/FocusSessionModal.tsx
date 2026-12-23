@@ -319,7 +319,7 @@ export const FocusSessionModal: React.FC<FocusSessionModalProps> = ({
     <div className="fixed inset-0 z-40 bg-[#F7F8FA] overflow-y-auto pb-28">
       {/* Sticky Top Focus Bar */}
       <div
-        className={`sticky top-0 z-20 border-b shadow-xs ${
+        className={`safe-top sticky top-0 z-20 border-b shadow-xs ${
           isA
             ? 'bg-[#0E1C33] text-white border-[#B08D4B]/35'
             : 'bg-[#142644] text-white border-[#B08D4B]/50'

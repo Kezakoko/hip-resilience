@@ -589,7 +589,7 @@ export const TemplateBuilderView: React.FC = () => {
       {/* Explicit Safety Confirmation Modal when touched sessions exist */}
       {pendingApply && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0E1C33]/45 backdrop-blur-[2px]"
+          className="safe-overlay fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0E1C33]/45 backdrop-blur-[2px]"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setPendingApply(null);
           }}

@@ -77,7 +77,7 @@ export const ExerciseInfoDrawer: React.FC<ExerciseInfoDrawerProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex justify-end bg-[#0E1C33]/40 backdrop-blur-[2px]"
+      className="safe-top fixed inset-0 z-50 flex justify-end bg-[#0E1C33]/40 backdrop-blur-[2px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

@@ -82,7 +82,7 @@ const HipResilienceShell: React.FC = () => {
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-4 left-4 z-50 px-4 py-2.5 rounded-xl text-xs font-semibold shadow-xl border flex items-center gap-2 max-w-sm ${
+          className={`safe-float fixed left-4 z-50 px-4 py-2.5 rounded-xl text-xs font-semibold shadow-xl border flex items-center gap-2 max-w-sm ${
             toast.tone === 'ok'
               ? 'bg-[#2E6F5E] text-white border-[#235749]'
               : toast.tone === 'warn'

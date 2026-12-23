@@ -208,7 +208,7 @@ export const AddRowModal: React.FC<AddRowModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="add-row-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0E1C33]/60 backdrop-blur-xs p-3 sm:p-4"
+      className="safe-overlay fixed inset-0 z-50 flex items-center justify-center bg-[#0E1C33]/60 backdrop-blur-xs p-3 sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

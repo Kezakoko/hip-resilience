@@ -327,7 +327,7 @@ export const HybridPlannerTab: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-label="Paramètres du plan hybride"
-          className="fixed inset-0 z-50 xl:hidden flex justify-end bg-[#0E1C33]/55 backdrop-blur-xs"
+          className="safe-top fixed inset-0 z-50 xl:hidden flex justify-end bg-[#0E1C33]/55 backdrop-blur-xs"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setMobileParamsOpen(false);
           }}

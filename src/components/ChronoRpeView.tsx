@@ -1471,7 +1471,7 @@ export const ChronoRpeView: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-labelledby="chrono-reset-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0E1C33]/60 backdrop-blur-xs p-4"
+          className="safe-overlay fixed inset-0 z-50 flex items-center justify-center bg-[#0E1C33]/60 backdrop-blur-xs p-4"
           onClick={() => setResetModalOpen(false)}
         >
           <div
@@ -1513,7 +1513,7 @@ export const ChronoRpeView: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-labelledby="chrono-scale-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0E1C33]/65 backdrop-blur-xs p-3 sm:p-5"
+          className="safe-overlay fixed inset-0 z-50 flex items-center justify-center bg-[#0E1C33]/65 backdrop-blur-xs p-3 sm:p-5"
           onClick={() => setScaleModalOpen(false)}
         >
           <div

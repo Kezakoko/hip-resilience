@@ -102,7 +102,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, onSelectTab }) => {
   return (
     <header className="sticky top-0 z-30 shadow-xs">
       {/* Top Clinical Navy Bar */}
-      <div className="bg-[#0E1C33] text-white border-b border-[#B08D4B]/35">
+      <div className="safe-top bg-[#0E1C33] text-white border-b border-[#B08D4B]/35">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           {/* Brand Identity */}
           <div className="flex items-center gap-3 min-w-0">

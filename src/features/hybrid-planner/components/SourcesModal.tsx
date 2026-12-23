@@ -24,7 +24,7 @@ export const SourcesModal: React.FC<SourcesModalProps> = ({ open, onClose }) => 
       role="dialog"
       aria-modal="true"
       aria-labelledby="hybrid-sources-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0E1C33]/65 backdrop-blur-xs p-3 sm:p-5"
+      className="safe-overlay fixed inset-0 z-50 flex items-center justify-center bg-[#0E1C33]/65 backdrop-blur-xs p-3 sm:p-5"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

@@ -235,7 +235,7 @@ export const FloatingTimer: React.FC = () => {
   };
 
   return (
-    <div className="fixed bottom-4 right-4 z-[45] flex flex-col items-end">
+    <div className="safe-float fixed right-4 z-[45] flex flex-col items-end">
       {!expanded ? (
         <button
           id="btn-floating-timer-toggle"

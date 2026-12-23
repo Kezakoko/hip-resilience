@@ -585,7 +585,7 @@ export const WheelValuePicker: React.FC<WheelValuePickerProps> = ({
               if (e.target === e.currentTarget) setOpen(false);
             }}
           >
-            <div className="w-full sm:max-w-md bg-white rounded-t-2xl sm:rounded-2xl border border-[#E2E6EE] shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+            <div className="safe-bottom w-full sm:max-w-md bg-white rounded-t-2xl sm:rounded-2xl border border-[#E2E6EE] shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
               {/* Header */}
               <div className="px-4 py-3.5 bg-[#0E1C33] text-white border-b border-[#B08D4B]/35 flex items-center justify-between gap-3">
                 <div className="min-w-0">

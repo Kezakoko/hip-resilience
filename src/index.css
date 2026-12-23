@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  /* Palette stricte Hip Resilience */
+  /* Palette stricte Rehab Resilience */
   --color-navy-night: #0E1C33;
   --color-navy-main: #142644;
   --color-navy-hover: #1E355B;
@@ -191,3 +191,22 @@ input[type='range'].clinical-slider::-moz-range-thumb {
 
 
 
+
+/* Plein écran (app sur l'écran d'accueil) : garder le contenu hors de l'heure, de l'encoche
+   et de la barre d'accueil. Dans un navigateur classique, ces marges valent 0. */
+.safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.safe-overlay {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.safe-float {
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+}

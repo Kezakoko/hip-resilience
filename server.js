@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const distDir = path.join(__dirname, 'dist');
+const assetsDir = path.join(distDir, 'assets') + path.sep;
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -13,6 +14,7 @@ const MIME_TYPES = {
   '.mjs': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -30,7 +32,9 @@ function sendFile(res, filePath) {
   const cacheControl =
     ext === '.html'
       ? 'no-cache, no-store, must-revalidate'
-      : 'public, max-age=31536000, immutable';
+      : filePath.startsWith(assetsDir)
+        ? 'public, max-age=31536000, immutable'
+        : 'no-cache'; // icônes et manifeste : même nom d'une version à l'autre
 
   res.writeHead(200, {
     'Content-Type': contentType,
@@ -73,5 +77,5 @@ const port = Number(process.env.PORT) || 8080;
 const host = process.env.K_SERVICE ? '0.0.0.0' : '127.0.0.1';
 
 server.listen(port, host, () => {
-  console.log(`Hip Resilience listening on http://localhost:${port}`);
+  console.log(`Rehab Resilience listening on http://localhost:${port}`);
 });

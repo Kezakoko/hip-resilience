@@ -40,3 +40,7 @@ D=$(mktemp -d) && git clone --depth 1 https://github.com/Kezakoko/hip-resilience
 GitHub vérifie que chaque modification compile (`.github/workflows/verification.yml`), mais ne publie pas : le projet GCP est géré par Google et ne permet pas de créer de clé de publication.
 
 > Les règles de sécurité Firestore se trouvent dans `firestore.rules` et le schéma dans `firebase-blueprint.json`.
+
+## Installer sur iPhone
+
+Dans Safari : **Partager → Sur l’écran d’accueil**. L’app s’ouvre en plein écran et se met à jour à chaque déploiement.
