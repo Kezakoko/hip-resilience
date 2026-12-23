@@ -12,7 +12,7 @@ Application web responsive (ordinateur, tablette, mobile) centralisant la prépa
 
 - **Frontend** : React + TypeScript + Vite + Tailwind CSS + Lucide Icons + Recharts + jsPDF
 - **Backend / Données** : Firebase Auth (Google Sign-In) + Cloud Firestore (`hip-resilience-db`, règles dans `firestore.rules`)
-- **Hébergement** : Firebase Hosting (`firebase.json`), publié automatiquement depuis `main`. L’ancien hébergement Google Cloud Run (`server.js`) reste déployable à la main
+- **Hébergement** : Google Cloud Run (`server.js` sert le build statique `dist/`)
 
 ## Développement local
 
@@ -21,17 +21,7 @@ npm install
 npm run dev
 ```
 
-## Publication automatique
-
-Chaque modification qui arrive sur `main` est compilée puis publiée sur Firebase Hosting par `.github/workflows/deploy.yml`. Les branches `claude/**` et les pull requests sont seulement compilées. Si la compilation échoue, rien n’est publié.
-
-Le site est hébergé dans un projet Firebase séparé : `articulate-bulwark-km2sj`, qui garde les données et la connexion Google, est géré par Google et ne permet pas de créer de clé de publication. Le projet cible est lu dans la clé.
-
-Prérequis : Firebase Hosting activé sur ce projet séparé, son domaine `*.web.app` ajouté aux domaines autorisés de Firebase Authentication dans `articulate-bulwark-km2sj`, et un secret GitHub Actions `FIREBASE_SERVICE_ACCOUNT` contenant la clé JSON d’un compte de service (rôles *Firebase Hosting Admin* et *API Keys Viewer*). Ne jamais ajouter cette clé au dépôt, qui est public.
-
-Les règles Firestore (`firestore.rules`) ne sont **pas** publiées automatiquement.
-
-## Compilation & Déploiement manuel (Cloud Run)
+## Compilation & Déploiement
 
 ```bash
 # Build TypeScript + Vite
@@ -40,5 +30,13 @@ npm run build
 # Déploiement sur Google Cloud Run (nécessite gcloud authentifié sur le projet GCP)
 npm run deploy
 ```
+
+Pour publier la dernière version de `main` depuis Google Cloud Shell :
+
+```bash
+D=$(mktemp -d) && git clone --depth 1 https://github.com/Kezakoko/hip-resilience.git "$D" && (cd "$D" && npm run deploy)
+```
+
+GitHub vérifie que chaque modification compile (`.github/workflows/verification.yml`), mais ne publie pas : le projet GCP est géré par Google et ne permet pas de créer de clé de publication.
 
 > Les règles de sécurité Firestore se trouvent dans `firestore.rules` et le schéma dans `firebase-blueprint.json`.
