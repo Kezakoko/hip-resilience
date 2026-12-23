@@ -12,7 +12,7 @@ Application web responsive (ordinateur, tablette, mobile) centralisant la prépa
 
 - **Frontend** : React + TypeScript + Vite + Tailwind CSS + Lucide Icons + Recharts + jsPDF
 - **Backend / Données** : Firebase Auth (Google Sign-In) + Cloud Firestore (`hip-resilience-db`, règles dans `firestore.rules`)
-- **Hébergement** : Google Cloud Run (`server.js` sert le build statique `dist/`)
+- **Hébergement** : Firebase Hosting (`firebase.json`), publié automatiquement depuis `main`. L’ancien hébergement Google Cloud Run (`server.js`) reste déployable à la main
 
 ## Développement local
 
@@ -21,7 +21,15 @@ npm install
 npm run dev
 ```
 
-## Compilation & Déploiement
+## Publication automatique
+
+Chaque modification qui arrive sur `main` est compilée puis publiée sur Firebase Hosting par `.github/workflows/deploy.yml` : <https://articulate-bulwark-km2sj.web.app>. Les branches `claude/**` et les pull requests sont seulement compilées. Si la compilation échoue, rien n’est publié.
+
+Prérequis : Firebase Hosting activé sur le projet, et un secret GitHub Actions `FIREBASE_SERVICE_ACCOUNT` contenant la clé JSON d’un compte de service (rôles *Firebase Hosting Admin* et *API Keys Viewer*). Ne jamais ajouter cette clé au dépôt, qui est public.
+
+Les règles Firestore (`firestore.rules`) ne sont **pas** publiées automatiquement.
+
+## Compilation & Déploiement manuel (Cloud Run)
 
 ```bash
 # Build TypeScript + Vite
