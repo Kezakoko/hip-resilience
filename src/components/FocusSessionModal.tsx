@@ -2,18 +2,23 @@ import React, { useEffect, useState } from 'react';
 import {
   Activity,
   Check,
+  ChevronDown,
   CheckCircle2,
   Flame,
   Info,
+  Plus,
   Repeat,
   Timer,
+  Trash2,
   X,
 } from 'lucide-react';
 import { isWarmupEntry } from '../data/templates';
 import { ZONE_BY_ID } from '../data/exercises';
 import { useProgramStore } from '../store/useProgramStore';
-import type { Exercise } from '../types/program';
+import type { Exercise, ExerciseEntry } from '../types/program';
 import { assessPainTolerance, parseTimerSuggestion } from '../utils/painUtils';
+import { AddRowModal } from './AddRowModal';
+import { ExercisePickerModal } from './ExercisePickerModal';
 import { WheelValuePicker } from './WheelValuePicker';
 
 interface FocusSessionModalProps {
@@ -23,6 +28,234 @@ interface FocusSessionModalProps {
   onInspectExercise: (exercise: Exercise) => void;
 }
 
+const countSets = (entries: ExerciseEntry[]) =>
+  entries.reduce((sum, e) => sum + e.completedSets.length, 0);
+const countDoneSets = (entries: ExerciseEntry[]) =>
+  entries.reduce((sum, e) => sum + e.completedSets.filter(Boolean).length, 0);
+
+interface FocusExerciseCardProps {
+  weekNumber: number;
+  dayIndex: 1 | 2 | 3;
+  isA: boolean;
+  entry: ExerciseEntry;
+  onPick: (entry: ExerciseEntry) => void;
+  onInspectExercise: (exercise: Exercise) => void;
+}
+
+/** Carte d'exercice du mode Focus, identique pour l'échauffement et la séance */
+const FocusExerciseCard: React.FC<FocusExerciseCardProps> = ({
+  weekNumber,
+  dayIndex,
+  isA,
+  entry,
+  onPick,
+  onInspectExercise,
+}) => {
+  const {
+    getExerciseById,
+    getCategoryById,
+    toggleSetCheck,
+    toggleEntryCompleted,
+    updateEntry,
+    removeRowFromDay,
+    launchTimer,
+  } = useProgramStore();
+  const [confirmRemove, setConfirmRemove] = useState(false);
+
+  const ex = getExerciseById(entry.exerciseId);
+  const cat = getCategoryById(entry.categoryId);
+  const customName = entry.customExerciseName.trim();
+  const isChosen = Boolean(ex || customName);
+  const title = ex?.name ?? (customName || `Choisir : ${cat?.shortName ?? entry.blockCode}`);
+  const suggestion = parseTimerSuggestion(entry.goal, entry.rest, ex?.isUnilateral);
+
+  return (
+    <div
+      data-focus-entry={entry.blockCode}
+      className={`clinical-card rounded-2xl p-4 sm:p-5 space-y-4 transition-colors ${
+        entry.completed ? 'bg-[#EDF5F2]/55 border-[#BBD9CE]' : 'bg-white'
+      }`}
+    >
+      {/* Top Row */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap mb-1">
+            <span
+              className={`px-2 py-0.5 rounded text-xs font-bold tabular-nums ${
+                entry.blockCode.startsWith('A')
+                  ? isA
+                    ? 'bg-[#142644] text-white'
+                    : 'bg-[#B08D4B] text-[#0E1C33]'
+                  : 'bg-[#F5EFE2] text-[#8C6D32] border border-[#DFD3BA]'
+              }`}
+            >
+              {entry.blockCode}
+            </span>
+            {entry.optional && (
+              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-[#F5EFE2] text-[#8C6D32] border border-[#DFD3BA]">
+                Optionnel
+              </span>
+            )}
+            {ex?.level !== null && ex?.level !== undefined && (
+              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#EEF2F7] text-[#142644] tabular-nums">
+                Niveau {ex.level}
+              </span>
+            )}
+          </div>
+          <button
+              type="button"
+              onClick={() => onPick(entry)}
+              title="Choisir ou changer l’exercice"
+              className={`w-full text-left flex items-center gap-1.5 text-base sm:text-lg font-extrabold leading-snug cursor-pointer hover:text-[#8C6D32] ${
+                isChosen ? 'text-[#0E1C33]' : 'text-[#8C6D32]'
+              }`}
+            >
+              <span>{title}</span>
+              <ChevronDown className="w-4 h-4 shrink-0 text-[#8694A8]" />
+            </button>
+          <div className="flex flex-wrap items-center gap-1.5 mt-2 text-xs text-[#526075] tabular-nums">
+            <span className="inline-flex items-center gap-1">
+              <span>Séries :</span>
+              <WheelValuePicker
+                kind="sets"
+                value={entry.sets}
+                onChange={(next) =>
+                  updateEntry(weekNumber, dayIndex, entry.id, { sets: next })
+                }
+                ariaLabel="Modifier les séries"
+                variant="pill"
+              />
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span>Objectif :</span>
+              <WheelValuePicker
+                kind="goal"
+                value={entry.goal}
+                onChange={(next) =>
+                  updateEntry(weekNumber, dayIndex, entry.id, { goal: next })
+                }
+                ariaLabel="Modifier l’objectif"
+                variant="pill"
+              />
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span>Repos :</span>
+              <WheelValuePicker
+                kind="rest"
+                value={entry.rest}
+                onChange={(next) =>
+                  updateEntry(weekNumber, dayIndex, entry.id, { rest: next })
+                }
+                ariaLabel="Modifier le repos"
+                variant="pill"
+              />
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {ex && (
+            <button
+              type="button"
+              onClick={() => onInspectExercise(ex)}
+              className="p-2 rounded-xl bg-[#EEF2F7] text-[#142644] hover:bg-[#E1E9F4] cursor-pointer"
+              title="Critère & vidéos"
+            >
+              <Info className="w-4 h-4" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() =>
+              launchTimer(suggestion.mode, suggestion.seconds, title)
+            }
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F5EFE2] hover:bg-[#ECE2CE] text-[#8C6D32] border border-[#DFD3BA] text-xs font-bold tabular-nums cursor-pointer"
+          >
+            <Timer className="w-4 h-4" />
+            {suggestion.mode === 'bilateral'
+              ? `Iso ${suggestion.seconds}s`
+              : `${suggestion.seconds}s`}
+          </button>
+        </div>
+      </div>
+
+      {/* Large Tactile Set Check Buttons */}
+      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+        {entry.completedSets.map((done, sIdx) => (
+          <button
+            key={sIdx}
+            type="button"
+            onClick={() => toggleSetCheck(weekNumber, dayIndex, entry.id, sIdx)}
+            className={`py-3 rounded-xl text-sm font-bold tabular-nums border-2 flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              done
+                ? 'bg-[#2E6F5E] text-white border-[#2E6F5E] shadow-xs'
+                : 'bg-[#F7F8FA] text-[#0E1C33] border-[#E2E6EE] hover:border-[#142644]'
+            }`}
+          >
+            {done && <Check className="w-4 h-4 stroke-[2.5]" />}
+            Série {sIdx + 1}
+          </button>
+        ))}
+      </div>
+
+      {/* Quick Notes Input */}
+      <textarea
+        rows={2}
+        value={entry.notes}
+        onChange={(e) =>
+          updateEntry(weekNumber, dayIndex, entry.id, { notes: e.target.value })
+        }
+        placeholder="Notes de séance (charge utilisée, tempo, côté gauche/droit, ressenti)..."
+        className="w-full px-3.5 py-2.5 text-sm bg-[#F7F8FA] focus:bg-white border border-[#E2E6EE] rounded-xl text-[#0E1C33] placeholder:text-[#8694A8] focus:outline-none focus:border-[#142644]"
+      />
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => toggleEntryCompleted(weekNumber, dayIndex, entry.id)}
+          className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+            entry.completed
+              ? 'bg-[#2E6F5E] text-white border-[#2E6F5E]'
+              : 'bg-white text-[#142644] border-[#D4DCE9] hover:border-[#142644]'
+          }`}
+        >
+          <Check className="w-4 h-4" />
+          {entry.completed ? 'Exercice validé' : 'Valider l’exercice'}
+        </button>
+
+        {confirmRemove ? (
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => removeRowFromDay(weekNumber, dayIndex, entry.id)}
+              className="px-3 py-2 rounded-xl text-xs font-bold bg-[#9E4747] text-white cursor-pointer"
+            >
+              Supprimer
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmRemove(false)}
+              className="px-3 py-2 rounded-xl text-xs font-semibold text-[#526075] hover:bg-[#EEF2F7] cursor-pointer"
+            >
+              Annuler
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirmRemove(true)}
+            aria-label={`Retirer l’exercice ${entry.blockCode} de la séance`}
+            title="Retirer de la séance"
+            className="p-2 rounded-xl text-[#8694A8] hover:text-[#9E4747] hover:bg-[#F8EEEE] cursor-pointer"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};
+
 export const FocusSessionModal: React.FC<FocusSessionModalProps> = ({
   weekNumber,
   dayIndex,
@@ -31,27 +264,27 @@ export const FocusSessionModal: React.FC<FocusSessionModalProps> = ({
 }) => {
   const {
     state,
-    getExerciseById,
-    getCategoryById,
-    toggleSetCheck,
-    toggleEntryCompleted,
-    updateEntry,
     updateDayPain,
     toggleDayCompleted,
-    launchTimer,
+    addRowToDay,
+    selectExerciseForEntry,
+    setCustomExerciseNameForEntry,
   } = useProgramStore();
 
-  const [showWarmup, setShowWarmup] = useState(false);
+  const [showWarmup, setShowWarmup] = useState(true);
+  const [pickingId, setPickingId] = useState<string | null>(null);
+  const [addGroup, setAddGroup] = useState<'WU' | 'B' | null>(null);
 
   const week = state.weeks.find((w) => w.weekNumber === weekNumber);
   const day = week?.days.find((d) => d.dayIndex === dayIndex);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      // Échap ferme d'abord la fenêtre ouverte par-dessus le mode Focus
+      if (e.key === 'Escape' && !document.querySelector('[role="dialog"]')) onClose();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
 
   if (!week || !day) return null;
@@ -62,17 +295,27 @@ export const FocusSessionModal: React.FC<FocusSessionModalProps> = ({
   const dayWarmupEntries = day.entries.filter(isWarmupEntry);
   const mainDayEntries = day.entries.filter((e) => !isWarmupEntry(e));
 
-  const totalSets = mainDayEntries.reduce((sum, e) => sum + e.completedSets.length, 0);
-  const doneSets = mainDayEntries.reduce(
-    (sum, e) => sum + e.completedSets.filter(Boolean).length,
-    0
-  );
-
   const visibleEntries = state.settings.hideOptionalBlocks
     ? mainDayEntries.filter((e) => !e.optional)
     : mainDayEntries;
 
+  const countedEntries = state.settings.hideOptionalBlocks
+    ? visibleEntries
+    : [...dayWarmupEntries, ...visibleEntries];
+  const totalSets = countSets(countedEntries);
+  const doneSets = countDoneSets(countedEntries);
+
+  const picking = day.entries.find((e) => e.id === pickingId);
+  const cardProps = {
+    weekNumber,
+    dayIndex,
+    isA,
+    onPick: (entry: ExerciseEntry) => setPickingId(entry.id),
+    onInspectExercise,
+  };
+
   return (
+    <>
     <div className="fixed inset-0 z-40 bg-[#F7F8FA] overflow-y-auto pb-28">
       {/* Sticky Top Focus Bar */}
       <div
@@ -143,42 +386,28 @@ export const FocusSessionModal: React.FC<FocusSessionModalProps> = ({
                 <Flame className="w-4 h-4 text-[#B08D4B]" />
                 Échauffement dynamique (WU · Optionnel)
               </span>
-              <span className="text-xs font-semibold text-[#526075]">
+              <span className="text-xs font-semibold text-[#526075] shrink-0">
+                <span className="tabular-nums">
+                  {countDoneSets(dayWarmupEntries)}/{countSets(dayWarmupEntries)} séries
+                </span>
+                {' · '}
                 {showWarmup ? 'Replier' : 'Déplier'}
               </span>
             </button>
             {showWarmup && (
-              <div className="px-4 pb-4 space-y-2.5 border-t border-[#EEF2F7] pt-3">
-                {dayWarmupEntries.map((wu) => {
-                  const ex = getExerciseById(wu.exerciseId);
-                  const cat = getCategoryById(wu.categoryId);
-                  const title =
-                    ex?.name ?? (wu.customExerciseName.trim() || cat?.shortName || 'Échauffement');
-                  return (
-                    <div
-                      key={wu.id}
-                      className="p-3 rounded-lg bg-[#F7F8FA] border border-[#E2E6EE] flex items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-[#0E1C33] truncate">{title}</div>
-                        <div className="text-[11px] text-[#526075] tabular-nums">
-                          {wu.sets} × {wu.goal}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => toggleEntryCompleted(weekNumber, dayIndex, wu.id)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
-                          wu.completed
-                            ? 'bg-[#2E6F5E] text-white border-[#2E6F5E]'
-                            : 'bg-white text-[#142644] border-[#D4DCE9]'
-                        }`}
-                      >
-                        {wu.completed ? 'Fait ✓' : 'Valider'}
-                      </button>
-                    </div>
-                  );
-                })}
+              <div className="p-2.5 sm:p-4 space-y-3 border-t border-[#EEF2F7] bg-[#F7F8FA]">
+                {dayWarmupEntries.map((entry) => (
+                  <FocusExerciseCard key={entry.id} entry={entry} {...cardProps} />
+                ))}
+                <button
+                  id="focus-add-warmup"
+                  type="button"
+                  onClick={() => setAddGroup('WU')}
+                  className="w-full py-2.5 rounded-xl border-2 border-dashed border-[#C7D0DF] hover:border-[#B08D4B] text-xs font-bold text-[#142644] flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4 text-[#B08D4B]" />
+                  Ajouter un échauffement
+                </button>
               </div>
             )}
           </div>
@@ -188,158 +417,25 @@ export const FocusSessionModal: React.FC<FocusSessionModalProps> = ({
         <div className="px-3.5 py-2.5 rounded-xl bg-[#EEF2F7] border border-[#D4DFEE] flex items-center gap-2 text-xs text-[#142644]">
           <Repeat className="w-4 h-4 text-[#B08D4B] shrink-0" />
           <span>
-            <strong>Circuit A1 → A2 → A3 :</strong> réalisez 1 série de chaque exercice à la suite, puis répétez avant le bloc B1 (optionnel).
+            <strong>Exercices d’un même bloc (A1, A2…) :</strong> 1 série de chacun à la suite, puis
+            répétez avant de passer au bloc suivant.
           </span>
         </div>
 
         {/* Exercise Focus Cards */}
-        {visibleEntries.map((entry) => {
-          const ex = getExerciseById(entry.exerciseId);
-          const cat = getCategoryById(entry.categoryId);
-          const title =
-            ex?.name ??
-            (entry.customExerciseName.trim() ||
-              `Non sélectionné (${cat?.shortName ?? entry.blockCode})`);
-          const suggestion = parseTimerSuggestion(
-            entry.goal,
-            entry.rest,
-            ex?.isUnilateral
-          );
+        {visibleEntries.map((entry) => (
+          <FocusExerciseCard key={entry.id} entry={entry} {...cardProps} />
+        ))}
 
-          return (
-            <div
-              key={entry.id}
-              className={`clinical-card rounded-2xl p-4 sm:p-5 space-y-4 transition-colors ${
-                entry.completed ? 'bg-[#EDF5F2]/55 border-[#BBD9CE]' : 'bg-white'
-              }`}
-            >
-              {/* Top Row */}
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap mb-1">
-                    <span
-                      className={`px-2 py-0.5 rounded text-xs font-bold tabular-nums ${
-                        entry.blockCode.startsWith('A')
-                          ? isA
-                            ? 'bg-[#142644] text-white'
-                            : 'bg-[#B08D4B] text-[#0E1C33]'
-                          : 'bg-[#F5EFE2] text-[#8C6D32] border border-[#DFD3BA]'
-                      }`}
-                    >
-                      {entry.blockCode}
-                    </span>
-                    {entry.optional && (
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-[#F5EFE2] text-[#8C6D32] border border-[#DFD3BA]">
-                        Optionnel
-                      </span>
-                    )}
-                    {ex?.level !== null && ex?.level !== undefined && (
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#EEF2F7] text-[#142644] tabular-nums">
-                        Niveau {ex.level}
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="text-base sm:text-lg font-extrabold text-[#0E1C33] leading-snug">
-                    {title}
-                  </h3>
-                  <div className="flex flex-wrap items-center gap-1.5 mt-2 text-xs text-[#526075] tabular-nums">
-                    <span className="inline-flex items-center gap-1">
-                      <span>Séries :</span>
-                      <WheelValuePicker
-                        kind="sets"
-                        value={entry.sets}
-                        onChange={(next) =>
-                          updateEntry(weekNumber, dayIndex, entry.id, { sets: next })
-                        }
-                        ariaLabel="Modifier les séries"
-                        variant="pill"
-                      />
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span>Objectif :</span>
-                      <WheelValuePicker
-                        kind="goal"
-                        value={entry.goal}
-                        onChange={(next) =>
-                          updateEntry(weekNumber, dayIndex, entry.id, { goal: next })
-                        }
-                        ariaLabel="Modifier l’objectif"
-                        variant="pill"
-                      />
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span>Repos :</span>
-                      <WheelValuePicker
-                        kind="rest"
-                        value={entry.rest}
-                        onChange={(next) =>
-                          updateEntry(weekNumber, dayIndex, entry.id, { rest: next })
-                        }
-                        ariaLabel="Modifier le repos"
-                        variant="pill"
-                      />
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {ex && (
-                    <button
-                      type="button"
-                      onClick={() => onInspectExercise(ex)}
-                      className="p-2 rounded-xl bg-[#EEF2F7] text-[#142644] hover:bg-[#E1E9F4] cursor-pointer"
-                      title="Critère & vidéos"
-                    >
-                      <Info className="w-4 h-4" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      launchTimer(suggestion.mode, suggestion.seconds, title)
-                    }
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F5EFE2] hover:bg-[#ECE2CE] text-[#8C6D32] border border-[#DFD3BA] text-xs font-bold tabular-nums cursor-pointer"
-                  >
-                    <Timer className="w-4 h-4" />
-                    {suggestion.mode === 'bilateral'
-                      ? `Iso ${suggestion.seconds}s`
-                      : `${suggestion.seconds}s`}
-                  </button>
-                </div>
-              </div>
-
-              {/* Large Tactile Set Check Buttons */}
-              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                {entry.completedSets.map((done, sIdx) => (
-                  <button
-                    key={sIdx}
-                    type="button"
-                    onClick={() => toggleSetCheck(weekNumber, dayIndex, entry.id, sIdx)}
-                    className={`py-3 rounded-xl text-sm font-bold tabular-nums border-2 flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      done
-                        ? 'bg-[#2E6F5E] text-white border-[#2E6F5E] shadow-xs'
-                        : 'bg-[#F7F8FA] text-[#0E1C33] border-[#E2E6EE] hover:border-[#142644]'
-                    }`}
-                  >
-                    {done && <Check className="w-4 h-4 stroke-[2.5]" />}
-                    Série {sIdx + 1}
-                  </button>
-                ))}
-              </div>
-
-              {/* Quick Notes Input */}
-              <textarea
-                rows={2}
-                value={entry.notes}
-                onChange={(e) =>
-                  updateEntry(weekNumber, dayIndex, entry.id, { notes: e.target.value })
-                }
-                placeholder="Notes de séance (charge utilisée, tempo, côté gauche/droit, ressenti)..."
-                className="w-full px-3.5 py-2.5 text-sm bg-[#F7F8FA] focus:bg-white border border-[#E2E6EE] rounded-xl text-[#0E1C33] placeholder:text-[#8694A8] focus:outline-none focus:border-[#142644]"
-              />
-            </div>
-          );
-        })}
+        <button
+          id="focus-add-exercise"
+          type="button"
+          onClick={() => setAddGroup('B')}
+          className="w-full py-3 rounded-2xl border-2 border-dashed border-[#C7D0DF] hover:border-[#B08D4B] text-sm font-bold text-[#142644] flex items-center justify-center gap-2 cursor-pointer"
+        >
+          <Plus className="w-4 h-4 text-[#B08D4B]" />
+          Ajouter un exercice
+        </button>
 
         {/* End of Session 24h Pain Card */}
         <div
@@ -422,5 +518,33 @@ export const FocusSessionModal: React.FC<FocusSessionModalProps> = ({
         </div>
       </div>
     </div>
+
+      <ExercisePickerModal
+        open={picking !== undefined}
+        onClose={() => setPickingId(null)}
+        categoryId={picking?.categoryId ?? ''}
+        selectedExerciseId={picking?.exerciseId ?? null}
+        customExerciseName={picking?.customExerciseName ?? ''}
+        onSelectExercise={(exerciseId) =>
+          picking && selectExerciseForEntry(weekNumber, dayIndex, picking.id, exerciseId)
+        }
+        onSelectCustomName={(name) =>
+          picking && setCustomExerciseNameForEntry(weekNumber, dayIndex, picking.id, name)
+        }
+      />
+
+      <AddRowModal
+        open={addGroup !== null}
+        initialBlockGroup={addGroup ?? 'B'}
+        weekNumber={weekNumber}
+        day={day}
+        hideOptionalBlocks={state.settings.hideOptionalBlocks}
+        onClose={() => setAddGroup(null)}
+        onConfirm={(options) => {
+          addRowToDay(weekNumber, dayIndex, options);
+          if (options.blockGroup === 'WU') setShowWarmup(true);
+        }}
+      />
+    </>
   );
 };

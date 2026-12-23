@@ -2,7 +2,7 @@
 
 Application web responsive (ordinateur, tablette, mobile) centralisant la préparation physique, le suivi d’intensité et la planification d’endurance :
 
-- **Programme (16 semaines)** : choix du programme en cours (hanche, genou, cheville, bas du dos, fascia plantaire), dont toutes les séances suivent la structure ; bouton « Changer » pour placer n’importe quel jour une séance d’un autre programme, une fois ou chaque semaine. Échauffement et blocs optionnels, lignes personnalisées, suivi douleur / règle des 24h, mode Focus mobile, minuteur/chrono isométrique.
+- **Programme (16 semaines)** : choix du programme en cours (hanche, genou, cheville, bas du dos, fascia plantaire), dont toutes les séances suivent la structure ; bouton « Changer » pour placer n’importe quel jour une séance d’un autre programme, une fois ou chaque semaine. Échauffement et blocs optionnels, lignes personnalisées, suivi douleur / règle des 24h, mode Focus mobile (échauffement et exercices entièrement modifiables), minuteur/chrono isométrique.
 - **Modèles de séances** : éditeur visuel des séances de chaque programme (blocs, catégories, réorganisation, application sur une plage de semaines).
 - **Base & Critères** : catalogue complet et 100 % personnalisable des exercices, niveaux, critères de progression et liens vidéo, organisé par zone du corps (hanche, genou, cheville, bas du dos, fascia plantaire), puis par type de mouvement. Une base séparée par zone dans `src/data/exercises/`.
 - **ChronoRPE (Vélo & Course)** : chronomètre haute précision, échelle de Borg CR10, analyse 3 zones (TID), courbe SVG, export PDF vectoriel et historique synchronisé.
