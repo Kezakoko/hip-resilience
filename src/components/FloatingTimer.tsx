@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { APP_NAME } from '../data/brand';
 import { useProgramStore } from '../store/useProgramStore';
+import { playTimerSound, unlockTimerSound, type TimerSound } from '../utils/timerSound';
 
 type TimerMode = 'countdown' | 'bilateral';
 type BilateralPhase = 'idle' | 'prep' | 'left' | 'transition' | 'right' | 'done';
@@ -52,56 +53,42 @@ export const FloatingTimer: React.FC = () => {
   const [isoDuration, setIsoDuration] = useState(60);
   const [phase, setPhase] = useState<BilateralPhase>('idle');
 
-  const audioCtxRef = useRef<AudioContext | null>(null);
-
-  const playSoftTone = useCallback(
-    (type: 'tick' | 'phase' | 'complete') => {
-      if (muted) return;
-      try {
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext })
-            .webkitAudioContext;
-        if (!AudioCtx) return;
-        if (!audioCtxRef.current) {
-          audioCtxRef.current = new AudioCtx();
-        }
-        const ctx = audioCtxRef.current;
-        if (ctx.state === 'suspended') {
-          void ctx.resume();
-        }
-
-        const now = ctx.currentTime;
-        const playNote = (freq: number, startOffset: number, duration: number, vol = 0.08) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(freq, now + startOffset);
-          gain.gain.setValueAtTime(0.0001, now + startOffset);
-          gain.gain.exponentialRampToValueAtTime(vol, now + startOffset + 0.02);
-          gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(now + startOffset);
-          osc.stop(now + startOffset + duration + 0.02);
-        };
-
-        if (type === 'tick') {
-          playNote(528, 0, 0.09, 0.045);
-        } else if (type === 'phase') {
-          playNote(523.25, 0, 0.18, 0.07);
-          playNote(659.25, 0.14, 0.24, 0.07);
-        } else {
-          playNote(523.25, 0, 0.16, 0.07);
-          playNote(659.25, 0.14, 0.16, 0.07);
-          playNote(783.99, 0.28, 0.32, 0.08);
-        }
-      } catch {
-        // Ignore audio errors when autoplay is restricted
-      }
+  const playSound = useCallback(
+    (sound: TimerSound) => {
+      if (!muted) playTimerSound(sound);
     },
     [muted]
   );
+
+  // Chaque appui sur la page (re)débloque le son, y compris après un passage dans une autre app
+  useEffect(() => {
+    window.addEventListener('click', unlockTimerSound, true);
+    return () => window.removeEventListener('click', unlockTimerSound, true);
+  }, []);
+
+  // Garde l'écran allumé pendant le décompte : en veille, le téléphone arrête chrono et sons
+  useEffect(() => {
+    if (!running || !('wakeLock' in navigator)) return;
+    let active = true;
+    let lock: WakeLockSentinel | null = null;
+    const request = () => {
+      if (document.visibilityState !== 'visible') return;
+      navigator.wakeLock
+        .request('screen')
+        .then((next) => {
+          if (active) lock = next;
+          else void next.release();
+        })
+        .catch(() => {});
+    };
+    request();
+    document.addEventListener('visibilitychange', request);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', request);
+      void lock?.release();
+    };
+  }, [running]);
 
   // React to external timer launch requests (from ExerciseRow / InfoDrawer / FocusModal)
   useEffect(() => {
@@ -130,36 +117,36 @@ export const FloatingTimer: React.FC = () => {
       setRemaining((prev) => {
         if (prev > 1) {
           if (prev <= 4) {
-            playSoftTone('tick');
+            playSound('tick');
           }
           return prev - 1;
         }
 
         // Reached 0
         if (mode === 'countdown') {
-          playSoftTone('complete');
+          playSound('complete');
           setRunning(false);
           return 0;
         }
 
         // Bilateral Isometric phase state machine
         if (phase === 'prep') {
-          playSoftTone('phase');
+          playSound('phase');
           setPhase('left');
           return isoDuration;
         }
         if (phase === 'left') {
-          playSoftTone('phase');
+          playSound('phase');
           setPhase('transition');
           return TRANSITION_SECONDS;
         }
         if (phase === 'transition') {
-          playSoftTone('phase');
+          playSound('phase');
           setPhase('right');
           return isoDuration;
         }
         if (phase === 'right') {
-          playSoftTone('complete');
+          playSound('complete');
           setPhase('done');
           setRunning(false);
           return 0;
@@ -171,7 +158,7 @@ export const FloatingTimer: React.FC = () => {
     }, 1000);
 
     return () => window.clearInterval(id);
-  }, [running, mode, phase, isoDuration, playSoftTone]);
+  }, [running, mode, phase, isoDuration, playSound]);
 
   const selectCountdownPreset = (sec: number) => {
     setMode('countdown');
@@ -277,9 +264,12 @@ export const FloatingTimer: React.FC = () => {
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
-                onClick={() => setMuted((m) => !m)}
+                onClick={() => {
+                  if (muted) playTimerSound('tick');
+                  setMuted(!muted);
+                }}
                 className="p-1.5 rounded-lg text-[#C4D0E2] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                title={muted ? 'Activer le signal sonore doux' : 'Couper le son'}
+                title={muted ? 'Activer le son' : 'Couper le son'}
               >
                 {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
               </button>
