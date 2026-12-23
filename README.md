@@ -4,7 +4,7 @@ Application web responsive (ordinateur, tablette, mobile) centralisant la prépa
 
 - **Programme (16 semaines)** : suivi structuré de renforcement, mobilité et contrôle de la hanche (Séances A / B en alternance, échauffement dynamique WU optionnel par séance, ajout de lignes personnalisées, suivi douleur / règle des 24h, mode Focus mobile, minuteur/chrono isométrique).
 - **Personnaliser A & B** : éditeur visuel des modèles de séances (blocs, catégories, réorganisation, application sur une plage de semaines).
-- **Base & Critères** : catalogue complet et 100 % personnalisable des exercices, niveaux, critères de progression et liens vidéo.
+- **Base & Critères** : catalogue complet et 100 % personnalisable des exercices, niveaux, critères de progression et liens vidéo, organisé par zone du corps (hanche, genou, cheville, bas du dos, fascia plantaire), puis par type de mouvement. Une base séparée par zone dans `src/data/exercises/`.
 - **ChronoRPE (Vélo & Course)** : chronomètre haute précision, échelle de Borg CR10, analyse 3 zones (TID), courbe SVG, export PDF vectoriel et historique synchronisé.
 - **Course × Vélo** : planificateur macro hybride (périodisation Canova, affûtage configurable 1–4 sem., équivalence vélo Menges 1,76× / 2,0×, garde-fou sortie longue BJSM 2025, séance qualité ~25 %, sorties faciles et fréquence personnalisable par semaine, zones 3Z/5Z, convertisseurs & table d’allures Canova).
 

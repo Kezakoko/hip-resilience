@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Edit3, Filter, Search, Sparkles, X } from 'lucide-react';
 import { useProgramStore } from '../store/useProgramStore';
-import type { Exercise } from '../types/program';
+import { getCategoryZone, ZONE_BY_ID } from '../data/exercises';
+import type { BodyZone, Exercise } from '../types/program';
+import { ZoneTabs } from './ZoneTabs';
 
 interface ExercisePickerModalProps {
   open: boolean;
@@ -24,6 +26,7 @@ export const ExercisePickerModal: React.FC<ExercisePickerModalProps> = ({
 }) => {
   const { allExercises, allCategories, getCategoryById } = useProgramStore();
   const [scope, setScope] = useState<'category' | 'all' | 'free'>('category');
+  const [zone, setZone] = useState<BodyZone>('hip');
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [freeInput, setFreeInput] = useState(customExerciseName);
@@ -48,6 +51,12 @@ export const ExercisePickerModal: React.FC<ExercisePickerModalProps> = ({
   }, [open, onClose]);
 
   const activeCategory = getCategoryById(categoryId);
+  const activeZone = getCategoryZone(activeCategory);
+
+  // À l'ouverture, "Toute la base" démarre sur la zone de la ligne
+  useEffect(() => {
+    if (open) setZone(activeZone);
+  }, [open, activeZone]);
 
   const openSearchBar = () => {
     setSearchOpen(true);
@@ -61,7 +70,7 @@ export const ExercisePickerModal: React.FC<ExercisePickerModalProps> = ({
     setSearchOpen(false);
   };
 
-  const filteredExercises = useMemo(() => {
+  const matchingExercises = useMemo(() => {
     const q = search.trim().toLowerCase();
     const base =
       scope === 'category'
@@ -80,6 +89,24 @@ export const ExercisePickerModal: React.FC<ExercisePickerModalProps> = ({
     });
   }, [allExercises, categoryId, getCategoryById, scope, search]);
 
+  const zoneCounts = useMemo(() => {
+    const counts: Record<BodyZone, number> = { hip: 0, knee: 0, ankle: 0, low_back: 0, foot: 0 };
+    for (const ex of matchingExercises) {
+      counts[getCategoryZone(getCategoryById(ex.categoryId))] += 1;
+    }
+    return counts;
+  }, [matchingExercises, getCategoryById]);
+
+  const filteredExercises = useMemo(
+    () =>
+      scope === 'all'
+        ? matchingExercises.filter(
+            (ex) => getCategoryZone(getCategoryById(ex.categoryId)) === zone
+          )
+        : matchingExercises,
+    [matchingExercises, getCategoryById, scope, zone]
+  );
+
   // Group exercises by level (category mode) or by category (all mode)
   const grouped = useMemo(() => {
     if (scope === 'category') {
@@ -87,7 +114,7 @@ export const ExercisePickerModal: React.FC<ExercisePickerModalProps> = ({
       for (const ex of filteredExercises) {
         const key =
           ex.level === null
-            ? 'Mobilité & Échauffement'
+            ? 'Sans niveau — au choix'
             : ex.level === 0
               ? 'Niveau 0 — Régression / Modification'
               : `Niveau ${ex.level}`;
@@ -127,7 +154,7 @@ export const ExercisePickerModal: React.FC<ExercisePickerModalProps> = ({
         <div className="px-5 py-4 bg-[#0E1C33] text-white flex items-start justify-between gap-3">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#DFD3BA]">
-              Sélecteur d’exercice
+              Sélecteur d’exercice · {ZONE_BY_ID[activeZone].label}
             </p>
             <h3 className="text-base font-bold text-white mt-0.5">
               {activeCategory?.name ?? 'Choisir un exercice'}
@@ -208,6 +235,16 @@ export const ExercisePickerModal: React.FC<ExercisePickerModalProps> = ({
             )}
           </div>
 
+          {scope === 'all' && (
+            <ZoneTabs
+              value={zone}
+              onChange={setZone}
+              counts={zoneCounts}
+              idPrefix="picker"
+              size="sm"
+            />
+          )}
+
           {scope !== 'free' && searchOpen && (
             <div className="relative">
               <Search className="w-4 h-4 text-[#526075] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -282,15 +319,22 @@ export const ExercisePickerModal: React.FC<ExercisePickerModalProps> = ({
             </form>
           ) : grouped.length === 0 ? (
             <div className="py-10 text-center text-sm text-[#526075]">
-              Aucun exercice trouvé pour « {search} ». Essayez d’afficher{' '}
-              <button
-                type="button"
-                onClick={() => setScope('all')}
-                className="text-[#142644] font-semibold underline cursor-pointer"
-              >
-                toute la base de données
-              </button>{' '}
-              ou saisissez un exercice libre.
+              Aucun exercice trouvé{search && ` pour « ${search} »`}
+              {scope === 'all' ? (
+                <> dans cette zone. Essayez une autre zone ou saisissez un exercice libre.</>
+              ) : (
+                <>
+                  . Essayez d’afficher{' '}
+                  <button
+                    type="button"
+                    onClick={() => setScope('all')}
+                    className="text-[#142644] font-semibold underline cursor-pointer"
+                  >
+                    toute la base de données
+                  </button>{' '}
+                  ou saisissez un exercice libre.
+                </>
+              )}
             </div>
           ) : (
             <div className="space-y-4">

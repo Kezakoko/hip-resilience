@@ -5,7 +5,9 @@ import {
   useProgramStore,
   type AddRowOptions,
 } from '../store/useProgramStore';
-import type { ExerciseCategory, TrainingDay } from '../types/program';
+import { getCategoryZone, groupCategoriesByScope, SCOPE_LABELS } from '../data/exercises';
+import type { BlockScope, BodyZone, ExerciseCategory, TrainingDay } from '../types/program';
+import { ZoneTabs } from './ZoneTabs';
 
 type BlockGroup = 'B' | 'A' | 'WU' | 'C';
 
@@ -32,7 +34,16 @@ export const AddRowModal: React.FC<AddRowModalProps> = ({
 }) => {
   const { allCategories, allExercises } = useProgramStore();
 
-  const pickDefaultCategory = (group: BlockGroup): string => {
+  const pickDefaultCategory = (group: BlockGroup, forZone: BodyZone): string => {
+    if (forZone !== 'hip') {
+      const inZone = allCategories.filter((c) => getCategoryZone(c) === forZone);
+      const wanted: BlockScope = group === 'WU' ? 'WU' : day.sessionType;
+      return (
+        inZone.find((c) => c.sessionScope === wanted && (group === 'WU' || !c.optional)) ??
+        inZone.find((c) => c.sessionScope === wanted) ??
+        inZone[0]
+      ).id;
+    }
     if (group === 'WU') {
       const presentCats = new Set(day.entries.map((e) => e.categoryId));
       const missingWu = WU_CAT_IDS.find((id) => !presentCats.has(id));
@@ -47,10 +58,11 @@ export const AddRowModal: React.FC<AddRowModalProps> = ({
     return day.sessionType === 'A' ? 'a_hip_flexion' : 'b_bridge';
   };
 
+  const [zone, setZone] = useState<BodyZone>('hip');
   const [blockGroup, setBlockGroup] = useState<BlockGroup>(initialBlockGroup);
   const [optional, setOptional] = useState<boolean>(initialBlockGroup !== 'A');
   const [categoryId, setCategoryId] = useState<string>(() =>
-    pickDefaultCategory(initialBlockGroup)
+    pickDefaultCategory(initialBlockGroup, 'hip')
   );
   const [exerciseId, setExerciseId] = useState<string | null>(null);
 
@@ -59,7 +71,8 @@ export const AddRowModal: React.FC<AddRowModalProps> = ({
     if (!open) return;
     setBlockGroup(initialBlockGroup);
     setOptional(initialBlockGroup !== 'A');
-    setCategoryId(pickDefaultCategory(initialBlockGroup));
+    setZone('hip');
+    setCategoryId(pickDefaultCategory(initialBlockGroup, 'hip'));
     setExerciseId(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialBlockGroup, day.id]);
@@ -77,7 +90,13 @@ export const AddRowModal: React.FC<AddRowModalProps> = ({
   const handleSelectBlockGroup = (nextGroup: BlockGroup) => {
     setBlockGroup(nextGroup);
     setOptional(nextGroup !== 'A');
-    setCategoryId(pickDefaultCategory(nextGroup));
+    setCategoryId(pickDefaultCategory(nextGroup, zone));
+    setExerciseId(null);
+  };
+
+  const handleSelectZone = (nextZone: BodyZone) => {
+    setZone(nextZone);
+    setCategoryId(pickDefaultCategory(blockGroup, nextZone));
     setExerciseId(null);
   };
 
@@ -98,13 +117,24 @@ export const AddRowModal: React.FC<AddRowModalProps> = ({
 
   // Group categories cleanly so Dynamic Balance & Hip Flexion / Session A & B / WU are effortless to find
   const groupedCategories = useMemo(() => {
+    const zoneCategories = allCategories.filter((c) => getCategoryZone(c) === zone);
+    if (zone !== 'hip') {
+      // La séance du jour (ou l'échauffement) d'abord, puis l'ordre du programme
+      const first: BlockScope = blockGroup === 'WU' ? 'WU' : day.sessionType;
+      const scoped = groupCategoriesByScope(zoneCategories);
+      return [
+        ...scoped.filter((g) => g.scope === first),
+        ...scoped.filter((g) => g.scope !== first),
+      ].map((g) => ({ title: SCOPE_LABELS[g.scope], items: g.categories }));
+    }
+
     const balanceCats: ExerciseCategory[] = [];
     const sessionACats: ExerciseCategory[] = [];
     const sessionBCats: ExerciseCategory[] = [];
     const wuCats: ExerciseCategory[] = [];
     const customCats: ExerciseCategory[] = [];
 
-    for (const cat of allCategories) {
+    for (const cat of zoneCategories) {
       if (cat.id === 'a_balance_1' || cat.id === 'b_balance_2') {
         balanceCats.push(cat);
       } else if (cat.sessionScope === 'WU') {
@@ -145,7 +175,7 @@ export const AddRowModal: React.FC<AddRowModalProps> = ({
       groups.push({ title: 'Catégories personnalisées', items: customCats });
     }
     return groups;
-  }, [allCategories, blockGroup, day.sessionType]);
+  }, [allCategories, blockGroup, day.sessionType, zone]);
 
   const exercisesInCategory = useMemo(() => {
     return allExercises
@@ -346,8 +376,9 @@ export const AddRowModal: React.FC<AddRowModalProps> = ({
           {/* 3. Catégorie / Type de mouvement */}
           <section className="space-y-2.5">
             <label className="block text-[11px] font-extrabold uppercase tracking-wider text-[#142644]">
-              3. Catégorie / Type de mouvement
+              3. Zone et type de mouvement
             </label>
+            <ZoneTabs value={zone} onChange={handleSelectZone} idPrefix="add-row" size="sm" />
             <div className="space-y-3 bg-white border border-[#E2E6EE] rounded-xl p-3">
               {groupedCategories.map((grp) => (
                 <div key={grp.title} className="space-y-1.5">

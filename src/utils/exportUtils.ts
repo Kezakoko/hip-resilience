@@ -1,3 +1,4 @@
+import { getCategoryZone, ZONE_BY_ID } from '../data/exercises';
 import { getWeekDateRange, isWarmupEntry } from '../data/templates';
 import type { Exercise, ExerciseCategory, ProgramState } from '../types/program';
 import { assessPainTolerance } from './painUtils';
@@ -46,6 +47,7 @@ export function exportProgramAsCSV(
     'Séance',
     'Code Bloc',
     'Optionnel',
+    'Zone',
     'Catégorie',
     'Exercice',
     'Niveau',
@@ -86,6 +88,7 @@ export function exportProgramAsCSV(
           'WU',
           entry.blockCode,
           entry.optional ? 'Oui' : 'Non',
+          ZONE_BY_ID[getCategoryZone(cat)].label,
           cat?.name ?? entry.categoryId,
           exName,
           ex?.level !== null && ex?.level !== undefined ? `Niveau ${ex.level}` : 'Mobilité',
@@ -118,6 +121,7 @@ export function exportProgramAsCSV(
           `Séance ${day.sessionType}`,
           entry.blockCode,
           entry.optional ? 'Oui' : 'Non',
+          ZONE_BY_ID[getCategoryZone(cat)].label,
           cat?.name ?? entry.categoryId,
           exName,
           ex?.level !== null && ex?.level !== undefined ? `Niveau ${ex.level}` : 'Libre',

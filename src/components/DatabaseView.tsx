@@ -19,12 +19,19 @@ import {
   X,
 } from 'lucide-react';
 import {
-  CONDITION_CUSTOMIZATION_TIPS,
+  exerciseMatchesScope,
   GENERAL_PROGRESSION_RULES,
+  getCategoryScopeLabel,
+  getCategoryZone,
+  groupCategoriesByScope,
+  SCOPE_LABELS,
+  SCOPE_ORDER,
+  ZONE_BY_ID,
 } from '../data/exercises';
 import { useProgramStore } from '../store/useProgramStore';
-import type { BlockScope, Exercise } from '../types/program';
+import type { BlockScope, BodyZone, Exercise } from '../types/program';
 import { WheelValuePicker } from './WheelValuePicker';
+import { ZoneTabs } from './ZoneTabs';
 
 interface DatabaseViewProps {
   onInspectExercise: (exercise: Exercise) => void;
@@ -35,11 +42,12 @@ interface ExerciseFormState {
   isOfficialEdit: boolean;
   isModifiedOfficial: boolean;
   name: string;
+  zone: BodyZone;
   categoryMode: 'existing' | 'new';
   categoryId: string;
   newCategoryName: string;
   sessionScope: BlockScope;
-  level: string; // 'null' | '0' | '1' | '2' | '3' | '4'
+  level: string; // 'null' | '0'..'8'
   defaultSets: string;
   defaultGoal: string;
   defaultRest: string;
@@ -56,6 +64,7 @@ const EMPTY_FORM: ExerciseFormState = {
   isOfficialEdit: false,
   isModifiedOfficial: false,
   name: '',
+  zone: 'hip',
   categoryMode: 'existing',
   categoryId: 'a_side_plank_abduction',
   newCategoryName: '',
@@ -77,7 +86,6 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ onInspectExercise })
   const {
     allCategories,
     allExercisesIncludingHidden,
-    hiddenOfficialCount,
     getCategoryById,
     addCustomExercise,
     updateAnyExercise,
@@ -87,10 +95,11 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ onInspectExercise })
     addCustomCategory,
   } = useProgramStore();
 
+  const [zone, setZone] = useState<BodyZone>('hip');
   const [search, setSearch] = useState('');
   const [scopeFilter, setScopeFilter] = useState<'ALL' | BlockScope>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
-  const [levelFilter, setLevelFilter] = useState<string>('ALL'); // 'ALL' | '0'..'4' | 'WU' | 'CUSTOM' | 'MODIFIED'
+  const [levelFilter, setLevelFilter] = useState<string>('ALL'); // 'ALL' | '0'..'8' | 'WU' | 'CUSTOM' | 'MODIFIED'
   const [showHidden, setShowHidden] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [tipsOpen, setTipsOpen] = useState(false);
@@ -98,21 +107,15 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ onInspectExercise })
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<ExerciseFormState>(EMPTY_FORM);
 
-  const filtered = useMemo(() => {
+  // Recherche, niveau et masqués : s'appliquent à toutes les zones (compteurs des onglets)
+  const matching = useMemo(() => {
     const q = search.trim().toLowerCase();
     return allExercisesIncludingHidden.filter((ex) => {
       if (!showHidden && ex.hidden) return false;
-      if (scopeFilter !== 'ALL' && ex.sessionScope !== scopeFilter) return false;
-      if (categoryFilter !== 'ALL' && ex.categoryId !== categoryFilter) return false;
       if (levelFilter === 'CUSTOM' && !ex.isCustom) return false;
       if (levelFilter === 'MODIFIED' && !ex.isModifiedOfficial && !ex.isCustom) return false;
       if (levelFilter === 'WU' && ex.level !== null) return false;
-      if (
-        ['0', '1', '2', '3', '4'].includes(levelFilter) &&
-        ex.level !== Number(levelFilter)
-      ) {
-        return false;
-      }
+      if (/^\d$/.test(levelFilter) && ex.level !== Number(levelFilter)) return false;
       if (!q) return true;
       const cat = getCategoryById(ex.categoryId);
       return (
@@ -123,33 +126,92 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ onInspectExercise })
         (cat?.shortName.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [
-    allExercisesIncludingHidden,
-    showHidden,
-    scopeFilter,
-    categoryFilter,
-    levelFilter,
-    search,
-    getCategoryById,
-  ]);
+  }, [allExercisesIncludingHidden, showHidden, levelFilter, search, getCategoryById]);
 
-  const groupedByCategory = useMemo(() => {
+  const zoneCounts = useMemo(() => {
+    const counts: Record<BodyZone, number> = { hip: 0, knee: 0, ankle: 0, low_back: 0, foot: 0 };
+    for (const ex of matching) counts[getCategoryZone(getCategoryById(ex.categoryId))] += 1;
+    return counts;
+  }, [matching, getCategoryById]);
+
+  const zoneInfo = ZONE_BY_ID[zone];
+  const zoneCategories = useMemo(
+    () => allCategories.filter((c) => getCategoryZone(c) === zone),
+    [allCategories, zone]
+  );
+  const zoneScopes = useMemo(
+    () =>
+      SCOPE_ORDER.filter((sc) =>
+        zoneCategories.some((c) => c.sessionScope === sc || c.alsoInScopes?.includes(sc))
+      ),
+    [zoneCategories]
+  );
+
+  const hiddenInZone = useMemo(
+    () =>
+      allExercisesIncludingHidden.filter(
+        (ex) => ex.hidden && getCategoryZone(getCategoryById(ex.categoryId)) === zone
+      ).length,
+    [allExercisesIncludingHidden, getCategoryById, zone]
+  );
+
+  // Exercices de la zone et de la séance choisies, regroupés par type de mouvement
+  const movements = useMemo(() => {
     const map = new Map<string, Exercise[]>();
-    for (const ex of filtered) {
+    for (const ex of matching) {
+      if (
+        scopeFilter !== 'ALL' &&
+        !exerciseMatchesScope(ex, getCategoryById(ex.categoryId), scopeFilter)
+      ) {
+        continue;
+      }
       const arr = map.get(ex.categoryId) ?? [];
       arr.push(ex);
       map.set(ex.categoryId, arr);
     }
-    return allCategories
-      .filter((c) => map.has(c.id))
-      .map((cat) => ({
-        category: cat,
-        exercises: map.get(cat.id)!,
-      }));
-  }, [filtered, allCategories]);
+    const visible = zoneCategories.filter((c) => map.has(c.id));
+    // Une progression partagée (ex. Heel Raise) s'affiche sous la séance filtrée
+    const groups =
+      scopeFilter === 'ALL'
+        ? groupCategoriesByScope(visible)
+        : visible.length > 0
+          ? [{ scope: scopeFilter, categories: visible }]
+          : [];
+    return groups.map((g) => ({
+      scope: g.scope,
+      items: g.categories.map((category) => ({ category, exercises: map.get(category.id)! })),
+    }));
+  }, [matching, scopeFilter, zoneCategories, getCategoryById]);
+
+  const movementCount = movements.reduce((n, g) => n + g.items.length, 0);
+  const sessionExerciseCount = movements.reduce(
+    (n, g) => n + g.items.reduce((m, i) => m + i.exercises.length, 0),
+    0
+  );
+
+  const groupedByCategory = movements
+    .flatMap((g) => g.items)
+    .filter((i) => categoryFilter === 'ALL' || i.category.id === categoryFilter);
+  const displayedCount = groupedByCategory.reduce((n, g) => n + g.exercises.length, 0);
+
+  const selectZone = (next: BodyZone) => {
+    setZone(next);
+    setScopeFilter('ALL');
+    setCategoryFilter('ALL');
+  };
 
   const openCreateForm = () => {
-    setForm(EMPTY_FORM);
+    const selected = zoneCategories.find((c) => c.id === categoryFilter);
+    const defaultCategory =
+      selected ??
+      zoneCategories.find((c) => c.sessionScope === (scopeFilter === 'ALL' ? 'A' : scopeFilter)) ??
+      zoneCategories[0];
+    setForm({
+      ...EMPTY_FORM,
+      zone,
+      categoryId: defaultCategory.id,
+      sessionScope: defaultCategory.sessionScope,
+    });
     setFormOpen(true);
   };
 
@@ -159,6 +221,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ onInspectExercise })
       isOfficialEdit: !ex.isCustom,
       isModifiedOfficial: Boolean(ex.isModifiedOfficial),
       name: ex.name,
+      zone: getCategoryZone(getCategoryById(ex.categoryId)),
       categoryMode: 'existing',
       categoryId: ex.categoryId,
       newCategoryName: '',
@@ -185,11 +248,12 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ onInspectExercise })
     let finalCatId = form.categoryId;
     if (form.categoryMode === 'new' && form.newCategoryName.trim()) {
       const createdCat = addCustomCategory({
+        zone: form.zone,
         name: form.newCategoryName.trim(),
         shortName: form.newCategoryName.trim(),
         sessionScope: form.sessionScope,
-        optional: form.sessionScope === 'WU',
-        maxLevel: 4,
+        optional: ['WU', 'MOB', 'DAILY'].includes(form.sessionScope),
+        maxLevel: Math.max(4, Number(form.level) || 0),
         description: 'Catégorie personnalisée créée par l’utilisateur.',
       });
       finalCatId = createdCat.id;
@@ -224,6 +288,16 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ onInspectExercise })
 
   return (
     <div className="space-y-6">
+      {/* Étape 1 : zone du corps */}
+      <div className="clinical-card rounded-xl p-4 space-y-3">
+        <h2 className="text-sm font-bold text-[#0E1C33]">Zone à travailler</h2>
+        <ZoneTabs value={zone} onChange={selectZone} counts={zoneCounts} idPrefix="db" />
+        <p className="text-xs text-[#526075] leading-relaxed">
+          <span className="font-semibold text-[#142644]">{zoneInfo.program}</span> ·{' '}
+          {zoneInfo.frequency}. {zoneInfo.description}
+        </p>
+      </div>
+
       {/* Official Progression Rules Banner */}
       <div className="clinical-card rounded-xl overflow-hidden">
         <button
@@ -279,7 +353,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ onInspectExercise })
           >
             <span className="flex items-center gap-2">
               <Stethoscope className="w-4 h-4 text-[#B08D4B]" />
-              Adaptations cliniques par profil (FAI, Arthrose, Adducteurs, Fessiers, Ischios, Piriforme)
+              Adaptations selon votre profil — {zoneInfo.label}
             </span>
             {tipsOpen ? (
               <ChevronUp className="w-4 h-4 text-[#526075]" />
@@ -290,7 +364,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ onInspectExercise })
 
           {tipsOpen && (
             <div className="px-5 pb-4 pt-1 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              {CONDITION_CUSTOMIZATION_TIPS.map((item) => (
+              {zoneInfo.tips.map((item) => (
                 <div
                   key={item.condition}
                   className="p-3 rounded-lg bg-white border border-[#E2E6EE]"
@@ -332,12 +406,14 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ onInspectExercise })
         </div>
 
         {/* Filter Chips */}
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <div className="inline-flex rounded-lg border border-[#E2E6EE] bg-[#F7F8FA] p-0.5">
-            {(['ALL', 'A', 'B', 'WU'] as const).map((sc) => (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap rounded-lg border border-[#E2E6EE] bg-[#F7F8FA] p-0.5">
+            {(['ALL', ...zoneScopes] as const).map((sc) => (
               <button
                 key={sc}
+                id={`db-scope-${sc}`}
                 type="button"
+                aria-pressed={scopeFilter === sc}
                 onClick={() => {
                   setScopeFilter(sc);
                   setCategoryFilter('ALL');
@@ -348,29 +424,10 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ onInspectExercise })
                     : 'text-[#526075] hover:text-[#142644]'
                 }`}
               >
-                {sc === 'ALL'
-                  ? 'Toutes séances'
-                  : sc === 'WU'
-                    ? 'Échauffement (WU)'
-                    : `Séance ${sc}`}
+                {sc === 'ALL' ? 'Tout' : SCOPE_LABELS[sc]}
               </button>
             ))}
           </div>
-
-          <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#0E1C33] bg-white border border-[#E2E6EE] focus:outline-none focus:border-[#142644]"
-          >
-            <option value="ALL">Toutes les catégories</option>
-            {allCategories
-              .filter((c) => scopeFilter === 'ALL' || c.sessionScope === scopeFilter)
-              .map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.shortName} ({c.sessionScope})
-                </option>
-              ))}
-          </select>
 
           <select
             value={levelFilter}
@@ -379,16 +436,17 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ onInspectExercise })
           >
             <option value="ALL">Tous les niveaux</option>
             <option value="0">Niveau 0 (Régression)</option>
-            <option value="1">Niveau 1</option>
-            <option value="2">Niveau 2</option>
-            <option value="3">Niveau 3</option>
-            <option value="4">Niveau 4</option>
-            <option value="WU">Mobilité / Échauffement</option>
+            {[1, 2, 3, 4, 5, 6, 7, 8].map((lvl) => (
+              <option key={lvl} value={String(lvl)}>
+                Niveau {lvl}
+              </option>
+            ))}
+            <option value="WU">Sans niveau</option>
             <option value="MODIFIED">Modifiés &amp; personnalisés</option>
             <option value="CUSTOM">Créés uniquement</option>
           </select>
 
-          {hiddenOfficialCount > 0 && (
+          {hiddenInZone > 0 && (
             <button
               type="button"
               onClick={() => setShowHidden((v) => !v)}
@@ -400,21 +458,81 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ onInspectExercise })
             >
               {showHidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
               <span>
-                {hiddenOfficialCount} masqué(s)
+                {hiddenInZone} masqué(s)
               </span>
             </button>
           )}
 
           <span className="ml-auto text-xs font-semibold text-[#526075] tabular-nums">
-            {filtered.length} exercice(s) affiché(s)
+            {displayedCount} exercice(s) affiché(s)
           </span>
         </div>
+
+        {/* Étape 2 : type de mouvement */}
+        {movementCount > 0 && (
+          <div className="space-y-3 pt-3 border-t border-[#E2E6EE]">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-[#0E1C33]">Type de mouvement</h2>
+              <button
+                id="db-movement-all"
+                type="button"
+                aria-pressed={categoryFilter === 'ALL'}
+                onClick={() => setCategoryFilter('ALL')}
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                  categoryFilter === 'ALL'
+                    ? 'bg-[#142644] text-white'
+                    : 'text-[#142644] border border-[#E2E6EE] hover:border-[#B08D4B]'
+                }`}
+              >
+                Tous ({sessionExerciseCount})
+              </button>
+            </div>
+            {movements.map((group) => (
+              <div key={group.scope} className="space-y-1.5">
+                <h3 className="text-xs font-semibold text-[#526075]">
+                  {SCOPE_LABELS[group.scope]}
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5">
+                  {group.items.map(({ category, exercises }) => {
+                    const active = categoryFilter === category.id;
+                    return (
+                      <button
+                        key={category.id}
+                        id={`db-movement-${category.id}`}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setCategoryFilter(active ? 'ALL' : category.id)}
+                        className={`px-3 py-2 rounded-lg border text-left text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#142644] border-[#142644] text-white'
+                            : 'bg-white border-[#E2E6EE] text-[#0E1C33] hover:border-[#B08D4B]'
+                        }`}
+                      >
+                        <span className="min-w-0">{category.shortName}</span>
+                        <span
+                          className={`tabular-nums shrink-0 ${
+                            active ? 'text-[#DFD3BA]' : 'text-[#526075]'
+                          }`}
+                        >
+                          {exercises.length}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Grouped Exercise Catalog */}
       {groupedByCategory.length === 0 ? (
         <div className="clinical-card rounded-xl p-10 text-center text-sm text-[#526075]">
-          Aucun exercice ne correspond à vos filtres actuels.
+          Aucun exercice ne correspond à vos filtres dans la zone « {zoneInfo.label} ».
+          {search.trim() && matching.length > 0 && (
+            <> Les onglets de zone indiquent où se trouvent les {matching.length} résultat(s).</>
+          )}
         </div>
       ) : (
         <div className="space-y-5">
@@ -433,7 +551,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ onInspectExercise })
                 }`}
               >
                 <div
-                  className={`px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2 ${
+                  className={`px-4 py-3 border-b flex items-start justify-between gap-3 ${
                     isA
                       ? 'bg-[#EEF2F7] border-[#DCE4F0]'
                       : isB
@@ -452,22 +570,31 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ onInspectExercise })
                               : 'bg-[#526075] text-white'
                         }`}
                       >
-                        {category.sessionScope === 'WU'
-                          ? 'Échauffement'
-                          : `Séance ${category.sessionScope}`}
+                        {getCategoryScopeLabel(category)}
                       </span>
                       <h3 className="text-sm font-bold text-[#0E1C33]">
-                        {category.name}
+                        {category.shortName}
                       </h3>
+                      <span className="text-xs text-[#526075]">{category.name}</span>
                       {category.optional && (
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-white/80 text-[#8C6D32] border border-[#DFD3BA]">
                           Optionnel
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-[#526075] mt-0.5">{category.description}</p>
+                    <p className="text-xs text-[#526075] mt-1">
+                      {category.description}
+                      {category.programBlocks && (
+                        <span className="tabular-nums"> Bloc : {category.programBlocks}.</span>
+                      )}
+                    </p>
+                    {category.progressionNote && (
+                      <p className="text-xs text-[#8C6D32] mt-0.5 leading-relaxed">
+                        {category.progressionNote}
+                      </p>
+                    )}
                   </div>
-                  <span className="text-xs font-bold text-[#142644] tabular-nums">
+                  <span className="text-xs font-bold text-[#142644] tabular-nums shrink-0">
                     {exercises.length} exercice(s)
                   </span>
                 </div>
@@ -496,7 +623,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ onInspectExercise })
                             </span>
                           ) : (
                             <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-[#EEF2F7] text-[#526075]">
-                              Mobilité
+                              Sans niveau
                             </span>
                           )}
                           {ex.isCustom && (
@@ -774,9 +901,11 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ onInspectExercise })
                     }
                     className="w-full px-3 py-2 text-base sm:text-sm border border-[#E2E6EE] rounded-lg focus:outline-none focus:border-[#142644]"
                   >
-                    <option value="A">Séance A</option>
-                    <option value="B">Séance B</option>
-                    <option value="WU">Échauffement (WU)</option>
+                    {SCOPE_ORDER.map((sc) => (
+                      <option key={sc} value={sc}>
+                        {SCOPE_LABELS[sc]}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -790,13 +919,38 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ onInspectExercise })
                     className="w-full px-3 py-2 text-base sm:text-sm border border-[#E2E6EE] rounded-lg focus:outline-none focus:border-[#142644]"
                   >
                     <option value="0">Niveau 0 (Régression)</option>
-                    <option value="1">Niveau 1</option>
-                    <option value="2">Niveau 2</option>
-                    <option value="3">Niveau 3</option>
-                    <option value="4">Niveau 4</option>
-                    <option value="null">Sans niveau (Mobilité)</option>
+                    {[1, 2, 3, 4, 5, 6, 7, 8].map((lvl) => (
+                      <option key={lvl} value={String(lvl)}>
+                        Niveau {lvl}
+                      </option>
+                    ))}
+                    <option value="null">Sans niveau</option>
                   </select>
                 </div>
+              </div>
+
+              <div>
+                <span className="block font-bold uppercase tracking-wider text-[#526075] mb-1">
+                  Zone du corps
+                </span>
+                <ZoneTabs
+                  idPrefix="db-form"
+                  size="sm"
+                  value={form.zone}
+                  onChange={(next) => {
+                    if (next === form.zone) return;
+                    const inZone = allCategories.filter((c) => getCategoryZone(c) === next);
+                    const target =
+                      inZone.find((c) => c.sessionScope === form.sessionScope) ?? inZone[0];
+                    setForm({
+                      ...form,
+                      zone: next,
+                      categoryId: target.id,
+                      sessionScope:
+                        form.categoryMode === 'existing' ? target.sessionScope : form.sessionScope,
+                    });
+                  }}
+                />
               </div>
 
               {/* Category existing or new */}
@@ -835,13 +989,26 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ onInspectExercise })
                 {form.categoryMode === 'existing' ? (
                   <select
                     value={form.categoryId}
-                    onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        categoryId: e.target.value,
+                        sessionScope:
+                          getCategoryById(e.target.value)?.sessionScope ?? form.sessionScope,
+                      })
+                    }
                     className="w-full px-3 py-2 text-base sm:text-sm border border-[#E2E6EE] rounded-lg focus:outline-none focus:border-[#142644]"
                   >
-                    {allCategories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.shortName} — {c.name}
-                      </option>
+                    {groupCategoriesByScope(
+                      allCategories.filter((c) => getCategoryZone(c) === form.zone)
+                    ).map((group) => (
+                      <optgroup key={group.scope} label={SCOPE_LABELS[group.scope]}>
+                        {group.categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.shortName} — {c.name}
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
                   </select>
                 ) : (

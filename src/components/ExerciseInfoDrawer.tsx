@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useProgramStore } from '../store/useProgramStore';
 import type { Exercise } from '../types/program';
+import { getCategoryZone, SCOPE_LABELS, ZONE_BY_ID } from '../data/exercises';
 import { parseTimerSuggestion } from '../utils/painUtils';
 
 interface ExerciseInfoDrawerProps {
@@ -93,9 +94,10 @@ export const ExerciseInfoDrawer: React.FC<ExerciseInfoDrawerProps> = ({
                       : 'bg-white/15 text-[#DFD3BA]'
                 }`}
               >
-                {liveExercise.sessionScope === 'WU'
-                  ? 'Échauffement'
-                  : `Séance ${liveExercise.sessionScope}`}
+                {SCOPE_LABELS[liveExercise.sessionScope]}
+              </span>
+              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-white text-[#142644]">
+                {ZONE_BY_ID[getCategoryZone(category)].label}
               </span>
               {liveExercise.level !== null && (
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#F5EFE2] text-[#8C6D32] tabular-nums">

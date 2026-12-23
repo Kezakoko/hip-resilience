@@ -12,6 +12,7 @@ import {
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
+import { BODY_ZONES, getCategoryZone, SCOPE_LABELS } from '../data/exercises';
 import { useProgramStore } from '../store/useProgramStore';
 import type { SessionTemplates, TemplateSlot } from '../types/program';
 import { WheelValuePicker } from './WheelValuePicker';
@@ -369,10 +370,16 @@ export const TemplateBuilderView: React.FC = () => {
                       }
                       className="w-full px-2.5 py-1.5 text-xs font-medium text-[#0E1C33] bg-white border border-[#E2E6EE] rounded-lg focus:outline-none focus:border-[#142644]"
                     >
-                      {allCategories.map((cat) => (
-                        <option key={cat.id} value={cat.id}>
-                          {cat.shortName} — {cat.name}
-                        </option>
+                      {BODY_ZONES.map((zone) => (
+                        <optgroup key={zone.id} label={zone.label}>
+                          {allCategories
+                            .filter((cat) => getCategoryZone(cat) === zone.id)
+                            .map((cat) => (
+                              <option key={cat.id} value={cat.id}>
+                                {cat.shortName} ({SCOPE_LABELS[cat.sessionScope]})
+                              </option>
+                            ))}
+                        </optgroup>
                       ))}
                     </select>
                   </div>

@@ -1,5 +1,8 @@
 export type SessionType = 'A' | 'B';
-export type BlockScope = 'WU' | 'A' | 'B';
+/** Zone du corps : chaque zone possède sa propre base d'exercices, séparée des autres */
+export type BodyZone = 'hip' | 'knee' | 'ankle' | 'low_back' | 'foot';
+/** WU = échauffement, A/B/C = séances, MOB = mobilité optionnelle, DAILY = routine quotidienne */
+export type BlockScope = 'WU' | 'A' | 'B' | 'C' | 'MOB' | 'DAILY';
 export type StartPattern = 'A-B-A' | 'B-A-B';
 export type MainTab = 'program' | 'templates' | 'database' | 'chronorpe' | 'hybrid';
 export type WeekViewMode = '2w' | '1w';
@@ -21,9 +24,15 @@ export type CategoryId =
 
 export interface ExerciseCategory {
   id: CategoryId;
+  /** Zone du corps (absente sur les catégories personnalisées créées avant l'ajout des zones : hanche) */
+  zone?: BodyZone;
   name: string;
   shortName: string;
   sessionScope: BlockScope;
+  /** Autres séances du programme d'origine qui utilisent la même progression */
+  alsoInScopes?: BlockScope[];
+  /** Position dans les séances du programme d'origine (ex. "A : D1 · B : D1") */
+  programBlocks?: string;
   optional: boolean;
   maxLevel: number;
   description: string;
@@ -40,7 +49,7 @@ export interface Exercise {
   name: string;
   categoryId: CategoryId;
   sessionScope: BlockScope;
-  /** 0 = Régression, 1..4 = Niveau officiel, null = Mobilité / Échauffement sans niveau */
+  /** 0 = Régression, 1..8 = Niveau officiel, null = Mobilité / Échauffement sans niveau */
   level: number | null;
   defaultSets: string;
   defaultGoal: string;

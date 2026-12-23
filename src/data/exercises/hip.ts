@@ -1,9 +1,10 @@
-import type { Exercise, ExerciseCategory } from '../types/program';
+import type { Exercise, ExerciseCategory } from '../../types/program';
 
-export const OFFICIAL_CATEGORIES: ExerciseCategory[] = [
+export const HIP_CATEGORIES: ExerciseCategory[] = [
   // Échauffement dynamique optionnel
   {
     id: 'wu_hamstring',
+    zone: 'hip',
     name: 'Optional Hamstring Mobility',
     shortName: 'Mobilité Ischios',
     sessionScope: 'WU',
@@ -14,6 +15,7 @@ export const OFFICIAL_CATEGORIES: ExerciseCategory[] = [
   },
   {
     id: 'wu_hip_rotation',
+    zone: 'hip',
     name: 'Optional Hip Rotation Mobility',
     shortName: 'Mobilité Rotation Hanche',
     sessionScope: 'WU',
@@ -24,6 +26,7 @@ export const OFFICIAL_CATEGORIES: ExerciseCategory[] = [
   },
   {
     id: 'wu_groin',
+    zone: 'hip',
     name: 'Optional Groin Mobility',
     shortName: 'Mobilité Adducteurs / Aine',
     sessionScope: 'WU',
@@ -36,6 +39,8 @@ export const OFFICIAL_CATEGORIES: ExerciseCategory[] = [
   // Séance A
   {
     id: 'a_side_plank_abduction',
+    zone: 'hip',
+    programBlocks: 'A : A1',
     name: 'Side Plank | Hip Abduction Progression',
     shortName: 'Planche Latérale & Abduction',
     sessionScope: 'A',
@@ -47,6 +52,8 @@ export const OFFICIAL_CATEGORIES: ExerciseCategory[] = [
   },
   {
     id: 'a_hamstring',
+    zone: 'hip',
+    programBlocks: 'A : A2',
     name: 'Hamstring Progression',
     shortName: 'Ischio-jambiers',
     sessionScope: 'A',
@@ -58,6 +65,8 @@ export const OFFICIAL_CATEGORIES: ExerciseCategory[] = [
   },
   {
     id: 'a_hip_flexion',
+    zone: 'hip',
+    programBlocks: 'A : A3',
     name: 'Hip Flexion Progression',
     shortName: 'Flexion de Hanche',
     sessionScope: 'A',
@@ -67,6 +76,8 @@ export const OFFICIAL_CATEGORIES: ExerciseCategory[] = [
   },
   {
     id: 'a_balance_1',
+    zone: 'hip',
+    programBlocks: 'A : B1',
     name: 'Optional Dynamic Balance Progression 1',
     shortName: 'Équilibre Dynamique 1',
     sessionScope: 'A',
@@ -79,6 +90,8 @@ export const OFFICIAL_CATEGORIES: ExerciseCategory[] = [
   // Séance B
   {
     id: 'b_split_squat',
+    zone: 'hip',
+    programBlocks: 'B : A1',
     name: 'Split Squat Progression',
     shortName: 'Squat & Fentes',
     sessionScope: 'B',
@@ -90,6 +103,8 @@ export const OFFICIAL_CATEGORIES: ExerciseCategory[] = [
   },
   {
     id: 'b_hip_adduction',
+    zone: 'hip',
+    programBlocks: 'B : A2',
     name: 'Hip Adduction Progression',
     shortName: 'Adduction de Hanche',
     sessionScope: 'B',
@@ -101,6 +116,8 @@ export const OFFICIAL_CATEGORIES: ExerciseCategory[] = [
   },
   {
     id: 'b_bridge',
+    zone: 'hip',
+    programBlocks: 'B : A3',
     name: 'Bridge Progression',
     shortName: 'Pont & Chaîne Postérieure',
     sessionScope: 'B',
@@ -110,6 +127,8 @@ export const OFFICIAL_CATEGORIES: ExerciseCategory[] = [
   },
   {
     id: 'b_balance_2',
+    zone: 'hip',
+    programBlocks: 'B : B1',
     name: 'Optional Dynamic Balance Progression 2',
     shortName: 'Équilibre Dynamique 2',
     sessionScope: 'B',
@@ -117,62 +136,6 @@ export const OFFICIAL_CATEGORIES: ExerciseCategory[] = [
     maxLevel: 3,
     description: 'Contrôle de hanche sur une jambe en charnière et rotation (Single Leg RDL ou Standing Fire Hydrant).',
     progressionNote: 'Bloc B1 optionnel : à exécuter seul après avoir terminé toutes les séries du circuit A1-A2-A3.',
-  },
-];
-
-export const GENERAL_PROGRESSION_RULES = [
-  {
-    title: 'Validation sans douleur avant progression',
-    detail:
-      'Validez chaque niveau (séries, répétitions ou durée cible) avec une douleur minimale ou nulle avant de passer au niveau supérieur lors de la séance suivante.',
-  },
-  {
-    title: 'Choix libre parmi les options d’un même niveau',
-    detail:
-      'Lorsqu’un niveau propose plusieurs exercices, choisissez celui qui correspond le mieux à vos objectifs, préférences, sensations et matériel disponible.',
-  },
-  {
-    title: 'Stabilité au niveau maximal (4 à 6 semaines)',
-    detail:
-      'Une fois le niveau maximal atteint sur une catégorie, conservez le même exercice pendant au moins 4 à 6 semaines (en progressant sur la charge, les reps ou le contrôle) plutôt que de changer à chaque séance.',
-  },
-  {
-    title: 'Régressions « Niveau 0 » & règle des 24 heures',
-    detail:
-      'Les exercices « Niveau 0 » servent de régressions si le Niveau 1 est trop exigeant ou sensible. Les séances doivent rester « stimulantes mais tolérables » : si les symptômes augmentent le lendemain (à 24h), allégez légèrement la séance suivante.',
-  },
-];
-
-export const CONDITION_CUSTOMIZATION_TIPS = [
-  {
-    condition: 'Conflit fémoro-acétabulaire (FAI) & Arthrose de hanche',
-    guidance:
-      'Les transitions et maintiens 90/90 en échauffement peuvent être sensibles en fin d’amplitude : adaptez l’amplitude ou passez-les si nécessaire.',
-  },
-  {
-    condition: 'Tendinopathie des adducteurs',
-    guidance:
-      'La progression d’adduction (Séance B — A2) est prioritaire. Si l’étirement de l’aine est irritable au début, suspendez temporairement le Lateral Squat et le Wide Stance Hip Hinge.',
-  },
-  {
-    condition: 'Tendinopathie des fléchisseurs de hanche',
-    guidance:
-      'La progression de flexion de hanche (Séance A — A3) est clé. Si l’étirement antérieur gêne en fente, ajustez l’amplitude des Split Squats.',
-  },
-  {
-    condition: 'Tendinopathie fessière / Douleur latérale de hanche',
-    guidance:
-      'La progression Side Plank | Hip Abduction (Séance A — A1) est centrale. Si l’appui unipodal prolongé irrite la zone au départ, allégez les blocs B1 d’équilibre dynamique.',
-  },
-  {
-    condition: 'Tendinopathie proximale des ischio-jambiers',
-    guidance:
-      'La progression Hamstring (Séance A — A2) est prioritaire. Si la mise en tension ischio-jambière est sensible, réduisez la mobilité ischios en WU et les Single Leg RDL.',
-  },
-  {
-    condition: 'Syndrome du piriforme / Douleur fessière profonde',
-    guidance:
-      'Si l’étirement fessier déclenche les symptômes, allégez les exercices d’échauffement en flexion/étirement, adaptez les Single Leg RDL et utilisez une régression sur le Split Squat.',
   },
 ];
 
@@ -201,7 +164,7 @@ const STANDING_ADD_VARIANTS = [
   { label: 'Poulie basse (Cable Column)', demoUrl: 'https://vimeo.com/832810534/7ffbda73ab' },
 ];
 
-export const OFFICIAL_EXERCISES: Exercise[] = [
+export const HIP_EXERCISES: Exercise[] = [
   // =========================================================================
   // A. ÉCHAUFFEMENT DYNAMIQUE OPTIONNEL (WU)
   // =========================================================================
