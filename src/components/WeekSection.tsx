@@ -30,6 +30,11 @@ export const WeekSection: React.FC<WeekSectionProps> = ({
   );
 
   const completedDays = week.days.filter((d) => d.completed).length;
+  // Les séances validées passent sous celles qui restent à faire
+  const orderedDays = [
+    ...week.days.filter((d) => !d.completed),
+    ...week.days.filter((d) => d.completed),
+  ];
   const plannedDays = week.days.filter(isPlannedDay);
   const patternStr = plannedDays.map((d) => d.sessionType).join(' · ');
 
@@ -95,7 +100,7 @@ export const WeekSection: React.FC<WeekSectionProps> = ({
 
       {/* The 3 Training Days (each containing its own optional collapsible WU) */}
       <div className="space-y-4">
-        {week.days.map((day) => (
+        {orderedDays.map((day) => (
           <SessionCard
             key={`${day.id}-${day.zone ?? 'hip'}-${day.sessionType}`}
             weekNumber={week.weekNumber}

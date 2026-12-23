@@ -70,6 +70,8 @@ export const SessionCard: React.FC<SessionCardProps> = ({
   const [warmupCollapsed, setWarmupCollapsed] = useState(!hasWarmupActivity);
   const [collapsedBlocks, setCollapsedBlocks] = useState<string[]>([]);
   const [addModalBlock, setAddModalBlock] = useState<'B' | 'A' | 'WU' | 'C' | null>(null);
+  /** Une séance validée est repliée ; vrai si on l'a rouverte pour la revoir */
+  const [reopened, setReopened] = useState(false);
   const [swapOpen, setSwapOpen] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [painExpanded, setPainExpanded] = useState(
@@ -149,6 +151,40 @@ export const SessionCard: React.FC<SessionCardProps> = ({
         </article>
         {swapModal}
       </>
+    );
+  }
+
+  if (day.completed && !reopened) {
+    return (
+      <article className="clinical-card rounded-xl overflow-hidden border-l-4 border-l-[#2E6F5E]">
+        <button
+          id={`reopen-day-w${weekNumber}-d${day.dayIndex}`}
+          type="button"
+          aria-expanded={false}
+          onClick={() => {
+            if (day.pain.after24h === null) setPainExpanded(true);
+            setReopened(true);
+          }}
+          className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left bg-[#EDF5F2]/60 hover:bg-[#EDF5F2] transition-colors cursor-pointer"
+        >
+          <span className="flex items-center gap-2.5 min-w-0">
+            <CheckCircle2 className="w-5 h-5 text-[#2E6F5E] shrink-0" />
+            <span className="min-w-0">
+              <span className="block text-sm font-bold text-[#0E1C33] tabular-nums">
+                Jour {day.dayIndex} · Séance {day.sessionType} · {zone.label}
+              </span>
+              <span className="block text-xs text-[#526075] tabular-nums mt-0.5">
+                Validée · {completedRequiredCount}/{requiredCount} ex. principaux · Douleur 24h :{' '}
+                {day.pain.after24h === null ? 'à noter' : `${day.pain.after24h}/10`}
+              </span>
+            </span>
+          </span>
+          <span className="text-xs font-semibold text-[#526075] flex items-center gap-1 shrink-0">
+            Déplier
+            <ChevronDown className="w-4 h-4" />
+          </span>
+        </button>
+      </article>
     );
   }
 
@@ -242,7 +278,10 @@ export const SessionCard: React.FC<SessionCardProps> = ({
 
           <button
             type="button"
-            onClick={() => toggleDayCompleted(weekNumber, day.dayIndex)}
+            onClick={() => {
+              setReopened(false);
+              toggleDayCompleted(weekNumber, day.dayIndex);
+            }}
             className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
               day.completed
                 ? 'bg-[#2E6F5E] text-white border-[#2E6F5E]'
@@ -252,6 +291,18 @@ export const SessionCard: React.FC<SessionCardProps> = ({
             <CheckCircle2 className="w-3.5 h-3.5" />
             <span>{day.completed ? 'Séance validée' : 'Valider'}</span>
           </button>
+
+          {day.completed && (
+            <button
+              type="button"
+              aria-expanded={true}
+              onClick={() => setReopened(false)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/85 hover:bg-white text-[#142644] border border-[#D4DCE9] text-[11px] font-semibold transition-colors cursor-pointer"
+            >
+              <span>Replier</span>
+              <ChevronUp className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
