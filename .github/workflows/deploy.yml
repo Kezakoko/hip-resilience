@@ -52,4 +52,10 @@ jobs:
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-key.json"
           trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
           (umask 077; printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$GOOGLE_APPLICATION_CREDENTIALS")
-          npx --yes firebase-tools@16.0.1 deploy --only hosting --project articulate-bulwark-km2sj --non-interactive
+          # Le site est publié dans le projet Firebase auquel appartient la clé
+          # (distinct de articulate-bulwark-km2sj, qui garde les données et la connexion).
+          if ! PROJECT_ID=$(jq -er '.project_id' "$GOOGLE_APPLICATION_CREDENTIALS" 2>/dev/null); then
+            echo "::error::FIREBASE_SERVICE_ACCOUNT n'est pas une clé JSON valide : copier tout le texte, de { à }."
+            exit 1
+          fi
+          npx --yes firebase-tools@16.0.1 deploy --only hosting --project "$PROJECT_ID" --non-interactive

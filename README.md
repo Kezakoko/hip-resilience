@@ -23,9 +23,11 @@ npm run dev
 
 ## Publication automatique
 
-Chaque modification qui arrive sur `main` est compilée puis publiée sur Firebase Hosting par `.github/workflows/deploy.yml` : <https://articulate-bulwark-km2sj.web.app>. Les branches `claude/**` et les pull requests sont seulement compilées. Si la compilation échoue, rien n’est publié.
+Chaque modification qui arrive sur `main` est compilée puis publiée sur Firebase Hosting par `.github/workflows/deploy.yml`. Les branches `claude/**` et les pull requests sont seulement compilées. Si la compilation échoue, rien n’est publié.
 
-Prérequis : Firebase Hosting activé sur le projet, et un secret GitHub Actions `FIREBASE_SERVICE_ACCOUNT` contenant la clé JSON d’un compte de service (rôles *Firebase Hosting Admin* et *API Keys Viewer*). Ne jamais ajouter cette clé au dépôt, qui est public.
+Le site est hébergé dans un projet Firebase séparé : `articulate-bulwark-km2sj`, qui garde les données et la connexion Google, est géré par Google et ne permet pas de créer de clé de publication. Le projet cible est lu dans la clé.
+
+Prérequis : Firebase Hosting activé sur ce projet séparé, son domaine `*.web.app` ajouté aux domaines autorisés de Firebase Authentication dans `articulate-bulwark-km2sj`, et un secret GitHub Actions `FIREBASE_SERVICE_ACCOUNT` contenant la clé JSON d’un compte de service (rôles *Firebase Hosting Admin* et *API Keys Viewer*). Ne jamais ajouter cette clé au dépôt, qui est public.
 
 Les règles Firestore (`firestore.rules`) ne sont **pas** publiées automatiquement.
 
