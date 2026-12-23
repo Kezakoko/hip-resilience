@@ -1,0 +1,193 @@
+@import "tailwindcss";
+
+@theme {
+  /* Palette stricte Hip Resilience */
+  --color-navy-night: #0E1C33;
+  --color-navy-main: #142644;
+  --color-navy-hover: #1E355B;
+  --color-navy-pale: #EEF2F7;
+
+  --color-gold-matte: #B08D4B;
+  --color-gold-dark: #8C6D32;
+  --color-sand-soft: #F5EFE2;
+  --color-gold-border: #DFD3BA;
+
+  --color-app-bg: #F7F8FA;
+  --color-surface: #FFFFFF;
+  --color-border-subtle: #E2E6EE;
+  --color-text-primary: #0E1C33;
+  --color-text-secondary: #526075;
+
+  --color-status-ok: #2E6F5E;
+  --color-status-ok-bg: #EDF5F2;
+  --color-status-warn: #B08D4B;
+  --color-status-warn-bg: #F5EFE2;
+  --color-status-alert: #9E4747;
+  --color-status-alert-bg: #F8EEEE;
+
+  --font-sans: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-body: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-body);
+    color: var(--color-text-primary);
+    background-color: var(--color-app-bg);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-sans);
+    letter-spacing: -0.015em;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F1F3F7;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #CBD3E1;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #9AA8BE;
+}
+
+/* Subtle clinical elevation */
+@layer components {
+  .clinical-card {
+    background: #FFFFFF;
+    border: 1px solid #E2E6EE;
+    box-shadow: 0 1px 2px rgba(14, 28, 51, 0.04), 0 4px 12px rgba(14, 28, 51, 0.025);
+  }
+
+  .clinical-card-hover {
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+  }
+
+  .clinical-card-hover:hover {
+    border-color: #CBD4E2;
+    box-shadow: 0 2px 6px rgba(14, 28, 51, 0.06), 0 8px 20px rgba(14, 28, 51, 0.04);
+  }
+}
+
+/* Circuit grouping rail for A1-A2-A3 */
+.circuit-rail-a {
+  position: relative;
+}
+
+.circuit-rail-a::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 3px;
+  border-radius: 9999px;
+  background: #142644;
+}
+
+.circuit-rail-b {
+  position: relative;
+}
+
+.circuit-rail-b::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 3px;
+  border-radius: 9999px;
+  background: #B08D4B;
+}
+
+/* Range input styling for pain sliders */
+input[type='range'].clinical-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: #E2E6EE;
+  outline: none;
+}
+
+input[type='range'].clinical-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #142644;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 1px 4px rgba(14, 28, 51, 0.25);
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+
+input[type='range'].clinical-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+input[type='range'].clinical-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #142644;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 1px 4px rgba(14, 28, 51, 0.25);
+  cursor: pointer;
+}
+
+@keyframes pulseTap {
+  0% { transform: scale(1); }
+  50% { transform: scale(0.95); }
+  100% { transform: scale(1); }
+}
+
+.animate-tap {
+  animation: pulseTap 0.16s ease-out;
+}
+
+/* Hide scrollbars inside scroll-snap wheel pickers */
+.wheel-scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.wheel-scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+@media print {
+  header,
+  .no-print {
+    display: none !important;
+  }
+
+  body,
+  html {
+    background: #FFFFFF !important;
+  }
+
+  .clinical-card {
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+}
+
+
+

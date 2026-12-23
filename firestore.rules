@@ -1,0 +1,378 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// 1. Collection programs (ID: {programId} == owner Firebase Auth UID) ->
+//    fields:
+//      ownerId: string (required, immutable, == request.auth.uid, == programId, 1..128 chars)
+//      version: int (required, == 1)
+//      settings: map (required; keys: startWeek int 1..16, startDate string YYYY-MM-DD,
+//                     startPattern 'A-B-A'|'B-A-B', showArchivedWeeks bool,
+//                     hideOptionalBlocks bool, weekViewMode '2w'|'1w', dailyStepGoal int 500..100000)
+//      templatesJson: string (required, size <= 20000)
+//      customCategoriesJson: string (required, size <= 10000)
+//      customExercisesJson: string (required, size <= 40000)
+//      exerciseOverridesJson: string (required, size <= 60000)
+//      videoOverridesJson: string (required, size <= 15000)
+//      reflectionsJson: string (required, size <= 40000)
+//      stepsJson: string (required, size <= 10000)
+//      chronoRpeDraftJson: string (required, size <= 40000)
+//      createdAt: timestamp (required, immutable)
+//      updatedAt: timestamp (required)
+//
+// 2. Collection weekLogs (ID: "{uid}_w{1..16}") ->
+//    fields:
+//      ownerId: string (required, immutable, == request.auth.uid, 1..128 chars)
+//      weekNumber: int (required, immutable, 1..16)
+//      warmupCollapsed: bool (required)
+//      warmupJson: string (required, size <= 20000)
+//      daysJson: string (required, size <= 60000)
+//      completedSessions: int (required, 0..3)
+//      createdAt: timestamp (required, immutable)
+//      updatedAt: timestamp (required)
+//
+// 3. Collection chronoRpeSessions (ID: client-generated unique session ID) ->
+//    fields:
+//      ownerId: string (required, immutable, == request.auth.uid, 1..128 chars)
+//      sessionTitle: string (required, 1..200 chars)
+//      sport: string (required, 'running'|'cycling')
+//      sessionDate: string (required, 1..60 chars)
+//      totalMs: int (required, 0..86400000)
+//      entriesJson: string (required, 2..40000 chars)
+//      createdAt: timestamp (required, immutable)
+//      updatedAt: timestamp (required)
+//
+// 4. Collection hybridPlans (ID: {planId} == owner Firebase Auth UID) ->
+//    fields:
+//      ownerId: string (required, immutable, == request.auth.uid, == planId, 1..128 chars)
+//      version: int (required, == 1)
+//      stateJson: string (required, 2..60000 chars)
+//      savedPlansJson: string (required, 2..120000 chars)
+//      createdAt: timestamp (required, immutable)
+//      updatedAt: timestamp (required)
+//
+// Access Matrix:
+// - Collection programs:
+//     get: owner only (programId == request.auth.uid && (resource == null || resource.data.ownerId == request.auth.uid))
+//     list: owner only (resource.data.ownerId == request.auth.uid)
+//     create: owner only (programId == request.auth.uid && ownerId == request.auth.uid && isValidProgram)
+//     update: owner only (programId == request.auth.uid && resource.data.ownerId == request.auth.uid && isValidProgram && immutable ownerId/createdAt)
+//     delete: owner only (programId == request.auth.uid && resource.data.ownerId == request.auth.uid)
+// - Collection weekLogs:
+//     get: owner only (resource == null && logId matches uid prefix, OR resource.data.ownerId == request.auth.uid)
+//     list: owner only (resource.data.ownerId == request.auth.uid)
+//     create: owner only (ownerId == request.auth.uid && logId == uid + '_w' + weekNumber && isValidWeekLog)
+//     update: owner only (resource.data.ownerId == request.auth.uid && isValidWeekLog && immutable ownerId/weekNumber/createdAt)
+//     delete: owner only (resource.data.ownerId == request.auth.uid)
+// - Collection chronoRpeSessions:
+//     get: owner only (resource != null && resource.data.ownerId == request.auth.uid)
+//     list: owner only (resource.data.ownerId == request.auth.uid)
+//     create: owner only (ownerId == request.auth.uid && isValidChronoRpeSession)
+//     update: owner only (resource.data.ownerId == request.auth.uid && isValidChronoRpeSession && immutable ownerId/createdAt)
+//     delete: owner only (resource.data.ownerId == request.auth.uid)
+// - Collection hybridPlans:
+//     get: owner only (planId == request.auth.uid && (resource == null || resource.data.ownerId == request.auth.uid))
+//     list: owner only (resource.data.ownerId == request.auth.uid)
+//     create: owner only (planId == request.auth.uid && ownerId == request.auth.uid && isValidHybridPlan)
+//     update: owner only (planId == request.auth.uid && resource.data.ownerId == request.auth.uid && isValidHybridPlan && immutable ownerId/createdAt)
+//     delete: owner only (planId == request.auth.uid && resource.data.ownerId == request.auth.uid)
+// - All other paths: denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidSettings(s) {
+      return s is map
+        && s.keys().hasAll([
+          'startWeek',
+          'startDate',
+          'startPattern',
+          'showArchivedWeeks',
+          'hideOptionalBlocks',
+          'weekViewMode',
+          'dailyStepGoal'
+        ])
+        && s.keys().hasOnly([
+          'startWeek',
+          'startDate',
+          'startPattern',
+          'showArchivedWeeks',
+          'hideOptionalBlocks',
+          'weekViewMode',
+          'dailyStepGoal'
+        ])
+        && s.startWeek is int
+        && s.startWeek >= 1
+        && s.startWeek <= 16
+        && s.startDate is string
+        && s.startDate.size() == 10
+        && s.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && s.startPattern is string
+        && (s.startPattern == 'A-B-A' || s.startPattern == 'B-A-B')
+        && s.showArchivedWeeks is bool
+        && s.hideOptionalBlocks is bool
+        && s.weekViewMode is string
+        && (s.weekViewMode == '2w' || s.weekViewMode == '1w')
+        && s.dailyStepGoal is int
+        && s.dailyStepGoal >= 500
+        && s.dailyStepGoal <= 100000;
+    }
+
+    function isValidProgram(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'version',
+          'settings',
+          'templatesJson',
+          'customCategoriesJson',
+          'customExercisesJson',
+          'exerciseOverridesJson',
+          'videoOverridesJson',
+          'reflectionsJson',
+          'stepsJson',
+          'chronoRpeDraftJson',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'version',
+          'settings',
+          'templatesJson',
+          'customCategoriesJson',
+          'customExercisesJson',
+          'exerciseOverridesJson',
+          'videoOverridesJson',
+          'reflectionsJson',
+          'stepsJson',
+          'chronoRpeDraftJson',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.version is int
+        && data.version == 1
+        && isValidSettings(data.settings)
+        && data.templatesJson is string
+        && data.templatesJson.size() <= 20000
+        && data.customCategoriesJson is string
+        && data.customCategoriesJson.size() <= 10000
+        && data.customExercisesJson is string
+        && data.customExercisesJson.size() <= 40000
+        && data.exerciseOverridesJson is string
+        && data.exerciseOverridesJson.size() <= 60000
+        && data.videoOverridesJson is string
+        && data.videoOverridesJson.size() <= 15000
+        && data.reflectionsJson is string
+        && data.reflectionsJson.size() <= 40000
+        && data.stepsJson is string
+        && data.stepsJson.size() <= 10000
+        && data.chronoRpeDraftJson is string
+        && data.chronoRpeDraftJson.size() <= 40000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWeekLog(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'weekNumber',
+          'warmupCollapsed',
+          'warmupJson',
+          'daysJson',
+          'completedSessions',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'weekNumber',
+          'warmupCollapsed',
+          'warmupJson',
+          'daysJson',
+          'completedSessions',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.weekNumber is int
+        && data.weekNumber >= 1
+        && data.weekNumber <= 16
+        && data.warmupCollapsed is bool
+        && data.warmupJson is string
+        && data.warmupJson.size() <= 20000
+        && data.daysJson is string
+        && data.daysJson.size() <= 60000
+        && data.completedSessions is int
+        && data.completedSessions >= 0
+        && data.completedSessions <= 3
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChronoRpeSession(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'sessionTitle',
+          'sport',
+          'sessionDate',
+          'totalMs',
+          'entriesJson',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'sessionTitle',
+          'sport',
+          'sessionDate',
+          'totalMs',
+          'entriesJson',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.sessionTitle is string
+        && data.sessionTitle.size() >= 1
+        && data.sessionTitle.size() <= 200
+        && data.sport is string
+        && (data.sport == 'running' || data.sport == 'cycling')
+        && data.sessionDate is string
+        && data.sessionDate.size() >= 1
+        && data.sessionDate.size() <= 60
+        && data.totalMs is int
+        && data.totalMs >= 0
+        && data.totalMs <= 86400000
+        && data.entriesJson is string
+        && data.entriesJson.size() >= 2
+        && data.entriesJson.size() <= 40000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isOwnWeekLogId(logId) {
+      return isAuthenticated()
+        && logId.size() >= request.auth.uid.size() + 3
+        && logId.size() <= request.auth.uid.size() + 4
+        && logId[0:request.auth.uid.size() + 2] == request.auth.uid + '_w'
+        && logId[request.auth.uid.size() + 2:logId.size()].matches('^([1-9]|1[0-6])$');
+    }
+
+    match /programs/{programId} {
+      allow get: if isOwner(programId)
+        && (resource == null || resource.data.ownerId == request.auth.uid);
+      allow list: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+      allow create: if isOwner(programId)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == programId
+        && isValidProgram(request.resource.data);
+      allow update: if isOwner(programId)
+        && resource.data.ownerId == request.auth.uid
+        && isValidProgram(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt']);
+      allow delete: if isOwner(programId)
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /weekLogs/{logId} {
+      allow get: if isAuthenticated()
+        && ((resource == null && isOwnWeekLogId(logId))
+          || (resource != null && resource.data.ownerId == request.auth.uid));
+      allow list: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && logId == request.auth.uid + '_w' + string(request.resource.data.weekNumber)
+        && isValidWeekLog(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidWeekLog(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'weekNumber', 'createdAt']);
+      allow delete: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    function isValidHybridPlan(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'version',
+          'stateJson',
+          'savedPlansJson',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'version',
+          'stateJson',
+          'savedPlansJson',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.version is int
+        && data.version == 1
+        && data.stateJson is string
+        && data.stateJson.size() >= 2
+        && data.stateJson.size() <= 60000
+        && data.savedPlansJson is string
+        && data.savedPlansJson.size() >= 2
+        && data.savedPlansJson.size() <= 120000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /chronoRpeSessions/{sessionId} {
+      allow get: if isAuthenticated()
+        && resource != null
+        && resource.data.ownerId == request.auth.uid;
+      allow list: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidChronoRpeSession(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidChronoRpeSession(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt']);
+      allow delete: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /hybridPlans/{planId} {
+      allow get: if isOwner(planId)
+        && (resource == null || resource.data.ownerId == request.auth.uid);
+      allow list: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+      allow create: if isOwner(planId)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == planId
+        && isValidHybridPlan(request.resource.data);
+      allow update: if isOwner(planId)
+        && resource.data.ownerId == request.auth.uid
+        && isValidHybridPlan(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt']);
+      allow delete: if isOwner(planId)
+        && resource.data.ownerId == request.auth.uid;
+    }
+  }
+}

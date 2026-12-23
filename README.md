@@ -1,0 +1,34 @@
+# Hip Resilience — Application Web de Préparation Sportive
+
+Application web responsive (ordinateur, tablette, mobile) centralisant la préparation physique, le suivi d’intensité et la planification d’endurance :
+
+- **Programme (16 semaines)** : suivi structuré de renforcement, mobilité et contrôle de la hanche (Séances A / B en alternance, échauffement dynamique WU optionnel par séance, ajout de lignes personnalisées, suivi douleur / règle des 24h, mode Focus mobile, minuteur/chrono isométrique).
+- **Personnaliser A & B** : éditeur visuel des modèles de séances (blocs, catégories, réorganisation, application sur une plage de semaines).
+- **Base & Critères** : catalogue complet et 100 % personnalisable des exercices, niveaux, critères de progression et liens vidéo.
+- **ChronoRPE (Vélo & Course)** : chronomètre haute précision, échelle de Borg CR10, analyse 3 zones (TID), courbe SVG, export PDF vectoriel et historique synchronisé.
+- **Course × Vélo** : planificateur macro hybride (périodisation Canova, affûtage configurable 1–4 sem., équivalence vélo Menges 1,76× / 2,0×, garde-fou sortie longue BJSM 2025, séance qualité ~25 %, sorties faciles et fréquence personnalisable par semaine, zones 3Z/5Z, convertisseurs & table d’allures Canova).
+
+## Stack technique
+
+- **Frontend** : React + TypeScript + Vite + Tailwind CSS + Lucide Icons + Recharts + jsPDF
+- **Backend / Données** : Firebase Auth (Google Sign-In) + Cloud Firestore (`hip-resilience-db`, règles dans `firestore.rules`)
+- **Hébergement** : Google Cloud Run (`server.js` sert le build statique `dist/`)
+
+## Développement local
+
+```bash
+npm install
+npm run dev
+```
+
+## Compilation & Déploiement
+
+```bash
+# Build TypeScript + Vite
+npm run build
+
+# Déploiement sur Google Cloud Run (nécessite gcloud authentifié sur le projet GCP)
+npm run deploy
+```
+
+> Les règles de sécurité Firestore se trouvent dans `firestore.rules` et le schéma dans `firebase-blueprint.json`.

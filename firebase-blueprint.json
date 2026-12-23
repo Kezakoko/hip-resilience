@@ -1,0 +1,279 @@
+{
+  "entities": {
+    "Program": {
+      "title": "Hip Resilience Program Profile",
+      "description": "Per-user program configuration, customized session templates, custom exercises/categories, official exercise overrides (sets/goal/rest/additional info), video URL overrides, ChronoRPE live draft, and legacy reflection/step fields.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the program owner (immutable, matches document ID).",
+          "maxLength": 128
+        },
+        "version": {
+          "type": "integer",
+          "description": "Schema version number (1)."
+        },
+        "settings": {
+          "type": "object",
+          "description": "User program scheduling and display settings.",
+          "properties": {
+            "startWeek": { "type": "integer" },
+            "startDate": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+            "startPattern": { "type": "string", "enum": ["A-B-A", "B-A-B"] },
+            "showArchivedWeeks": { "type": "boolean" },
+            "hideOptionalBlocks": { "type": "boolean" },
+            "weekViewMode": { "type": "string", "enum": ["2w", "1w"] },
+            "dailyStepGoal": { "type": "integer" }
+          },
+          "required": [
+            "startWeek",
+            "startDate",
+            "startPattern",
+            "showArchivedWeeks",
+            "hideOptionalBlocks",
+            "weekViewMode",
+            "dailyStepGoal"
+          ]
+        },
+        "templatesJson": {
+          "type": "string",
+          "description": "JSON-serialized warmup, Session A, and Session B template slots.",
+          "maxLength": 20000
+        },
+        "customCategoriesJson": {
+          "type": "string",
+          "description": "JSON-serialized user-created exercise categories.",
+          "maxLength": 10000
+        },
+        "customExercisesJson": {
+          "type": "string",
+          "description": "JSON-serialized user-created custom exercises.",
+          "maxLength": 40000
+        },
+        "exerciseOverridesJson": {
+          "type": "string",
+          "description": "JSON-serialized per-exercise overrides for official exercises (sets, goal/time, rest, additionalInfo, criteria, name, hidden state).",
+          "maxLength": 60000
+        },
+        "videoOverridesJson": {
+          "type": "string",
+          "description": "JSON-serialized custom video URL overrides keyed by exercise ID.",
+          "maxLength": 15000
+        },
+        "reflectionsJson": {
+          "type": "string",
+          "description": "JSON-serialized legacy goal reflections preserved for backward compatibility.",
+          "maxLength": 40000
+        },
+        "stepsJson": {
+          "type": "string",
+          "description": "JSON-serialized legacy daily step counts preserved for backward compatibility.",
+          "maxLength": 10000
+        },
+        "chronoRpeDraftJson": {
+          "type": "string",
+          "description": "JSON-serialized active ChronoRPE test draft (title, sport, date, elapsed ms, entries, sound setting).",
+          "maxLength": 40000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server/client timestamp when the program record was created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore timestamp of the latest update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "version",
+        "settings",
+        "templatesJson",
+        "customCategoriesJson",
+        "customExercisesJson",
+        "exerciseOverridesJson",
+        "videoOverridesJson",
+        "reflectionsJson",
+        "stepsJson",
+        "chronoRpeDraftJson",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WeekLog": {
+      "title": "Weekly Training Log",
+      "description": "Per-user weekly training log for one week (1..16), storing optional warm-up entries and the 3 alternating A/B training days with sets, notes, and 24-hour pain tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner (immutable).",
+          "maxLength": 128
+        },
+        "weekNumber": {
+          "type": "integer",
+          "description": "Program week number from 1 to 16 (immutable)."
+        },
+        "warmupCollapsed": {
+          "type": "boolean",
+          "description": "Whether the optional dynamic warm-up block is collapsed."
+        },
+        "warmupJson": {
+          "type": "string",
+          "description": "JSON-serialized warm-up exercise entries for the week.",
+          "maxLength": 20000
+        },
+        "daysJson": {
+          "type": "string",
+          "description": "JSON-serialized 3 training days (exercises, checked sets, notes, pain 24h logs).",
+          "maxLength": 60000
+        },
+        "completedSessions": {
+          "type": "integer",
+          "description": "Number of completed training sessions in this week (0 to 3)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore timestamp when this week log was created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore timestamp of the latest update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "weekNumber",
+        "warmupCollapsed",
+        "warmupJson",
+        "daysJson",
+        "completedSessions",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChronoRpeSession": {
+      "title": "Saved ChronoRPE Effort Test Session",
+      "description": "Per-user archived cycling or running RPE evaluation test with timestamped Borg CR10 intervals and performance notes.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner (immutable).",
+          "maxLength": 128
+        },
+        "sessionTitle": {
+          "type": "string",
+          "description": "User-supplied label for the effort test.",
+          "maxLength": 200
+        },
+        "sport": {
+          "type": "string",
+          "enum": ["running", "cycling"],
+          "description": "Endurance discipline (running or cycling)."
+        },
+        "sessionDate": {
+          "type": "string",
+          "description": "Formatted French display date of the test session.",
+          "maxLength": 60
+        },
+        "totalMs": {
+          "type": "integer",
+          "description": "Total elapsed test duration in milliseconds (0 to 86400000)."
+        },
+        "entriesJson": {
+          "type": "string",
+          "description": "JSON-serialized array of timestamped RPE entries and optional pace/watt/HR notes.",
+          "maxLength": 40000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp when the session was saved (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore timestamp of the latest update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "sessionTitle",
+        "sport",
+        "sessionDate",
+        "totalMs",
+        "entriesJson",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HybridPlan": {
+      "title": "Hybrid Running x Cycling Macro Plan Profile",
+      "description": "Per-user standalone running and cycling macro planning parameters, weekly manual overrides, UI preferences, and saved plan snapshots.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner (immutable, matches document ID).",
+          "maxLength": 128
+        },
+        "version": {
+          "type": "integer",
+          "description": "Schema version number (1)."
+        },
+        "stateJson": {
+          "type": "string",
+          "description": "JSON-serialized active HybridPlannerState (params, manualOverrides, uiPreferences).",
+          "maxLength": 60000
+        },
+        "savedPlansJson": {
+          "type": "string",
+          "description": "JSON-serialized array of user-saved named hybrid plans.",
+          "maxLength": 120000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore timestamp when the document was created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore timestamp of the latest update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "version",
+        "stateJson",
+        "savedPlansJson",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/programs/{programId}": {
+      "schema": "Program",
+      "description": "Private user program configuration and metadata; programId equals the owner's Firebase Auth UID."
+    },
+    "/weekLogs/{logId}": {
+      "schema": "WeekLog",
+      "description": "Private per-week training logs (weeks 1-16); queried by ownerId == request.auth.uid."
+    },
+    "/chronoRpeSessions/{sessionId}": {
+      "schema": "ChronoRpeSession",
+      "description": "Private saved ChronoRPE cycling and running effort tests; queried by ownerId == request.auth.uid."
+    },
+    "/hybridPlans/{planId}": {
+      "schema": "HybridPlan",
+      "description": "Private user running x cycling hybrid macro plans; planId equals the owner's Firebase Auth UID."
+    }
+  }
+}
