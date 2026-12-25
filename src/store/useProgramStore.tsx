@@ -33,6 +33,7 @@ import {
   getWeekSessionTypes,
   getZoneTemplates,
   isDayStarted,
+  nextExtraDayIndex,
   isDayTouched,
   OFFICIAL_TEMPLATES,
   parseSetCount,
@@ -59,6 +60,7 @@ import type {
   GoalReflections,
   PainLog,
   BodyZone,
+  DayIndex,
   ProgramSettings,
   ProgramState,
   SessionTemplates,
@@ -71,7 +73,7 @@ import type {
 
 export interface ExerciseHistoryRecord {
   weekNumber: number;
-  dayIndex: 1 | 2 | 3 | 'WU';
+  dayIndex: DayIndex | 'WU';
   sessionType: SessionType | 'WU';
   sets: string;
   goal: string;
@@ -188,7 +190,7 @@ function readZone(value: unknown): BodyZone {
 function buildScheduledDay(
   state: ProgramState,
   weekNumber: number,
-  dayIndex: 1 | 2 | 3,
+  dayIndex: DayIndex,
   allExercises: Exercise[]
 ): TrainingDay {
   const type = getWeekSessionTypes(
@@ -278,70 +280,75 @@ interface ProgramStoreContextValue {
   toggleWarmupCollapsed: (weekNumber: number) => void;
   updateEntry: (
     weekNumber: number,
-    target: 'WU' | 1 | 2 | 3,
+    target: 'WU' | DayIndex,
     entryId: string,
     patch: Partial<ExerciseEntry>,
     immediateAuth?: boolean
   ) => void;
   selectExerciseForEntry: (
     weekNumber: number,
-    target: 'WU' | 1 | 2 | 3,
+    target: 'WU' | DayIndex,
     entryId: string,
     exerciseId: string | null
   ) => void;
   setCustomExerciseNameForEntry: (
     weekNumber: number,
-    target: 'WU' | 1 | 2 | 3,
+    target: 'WU' | DayIndex,
     entryId: string,
     name: string
   ) => void;
   toggleSetCheck: (
     weekNumber: number,
-    target: 'WU' | 1 | 2 | 3,
+    target: 'WU' | DayIndex,
     entryId: string,
     setIndex: number
   ) => void;
   toggleEntryCompleted: (
     weekNumber: number,
-    target: 'WU' | 1 | 2 | 3,
+    target: 'WU' | DayIndex,
     entryId: string
   ) => void;
   addRowToDay: (
     weekNumber: number,
-    target: 'WU' | 1 | 2 | 3,
+    target: 'WU' | DayIndex,
     options?: AddRowOptions
   ) => void;
   removeRowFromDay: (
     weekNumber: number,
-    target: 'WU' | 1 | 2 | 3,
+    target: 'WU' | DayIndex,
     entryId: string
   ) => void;
 
   // Day-level actions
   updateDayPain: (
     weekNumber: number,
-    dayIndex: 1 | 2 | 3,
+    dayIndex: DayIndex,
     patch: Partial<PainLog>,
     immediateAuth?: boolean
   ) => void;
-  toggleDayCompleted: (weekNumber: number, dayIndex: 1 | 2 | 3) => void;
-  duplicateFromPreviousSession: (weekNumber: number, dayIndex: 1 | 2 | 3) => void;
-  resetDayToTemplate: (weekNumber: number, dayIndex: 1 | 2 | 3) => void;
+  toggleDayCompleted: (weekNumber: number, dayIndex: DayIndex) => void;
+  duplicateFromPreviousSession: (weekNumber: number, dayIndex: DayIndex) => void;
+  resetDayToTemplate: (weekNumber: number, dayIndex: DayIndex) => void;
   getExerciseHistory: (
     exerciseId: string | null,
     customName: string,
     beforeWeek: number,
-    beforeTarget: 'WU' | 1 | 2 | 3
+    beforeTarget: 'WU' | DayIndex
   ) => ExerciseHistoryRecord[];
 
   // Templates
   setProgramZone: (zone: BodyZone, replaceFilled: boolean) => void;
   setDaySession: (
     weekNumber: number,
-    dayIndex: 1 | 2 | 3,
+    dayIndex: DayIndex,
     session: { zone: BodyZone; sessionType: SessionType } | null,
     repeat: boolean
   ) => void;
+  addExtraDay: (
+    weekNumber: number,
+    session: { zone: BodyZone; sessionType: SessionType }
+  ) => void;
+  removeExtraDay: (weekNumber: number, dayIndex: DayIndex) => void;
   updateTemplateSlots: (zone: BodyZone, scope: keyof SessionTemplates, slots: TemplateSlot[]) => void;
   resetTemplatesToOfficial: (zone: BodyZone) => void;
   countTouchedDays: (zone: BodyZone, fromWeek: number, toWeek: number) => number;
@@ -525,7 +532,8 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
               }
             }
             const createdAtValue = weekCreatedAtRef.current[wn] ?? serverTimestamp();
-            const completedSessions = wk.days.filter((d) => d.completed).length;
+            // Les règles Firestore limitent ce compteur à 3, même avec des séances ajoutées
+            const completedSessions = Math.min(3, wk.days.filter((d) => d.completed).length);
             batch.set(wkRef, {
               ownerId: uid,
               weekNumber: wn,
@@ -1063,7 +1071,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const setDaySession = useCallback(
     (
       weekNumber: number,
-      dayIndex: 1 | 2 | 3,
+      dayIndex: DayIndex,
       session: { zone: BodyZone; sessionType: SessionType } | null,
       repeat: boolean
     ) => {
@@ -1073,7 +1081,8 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
         weeks: prev.weeks.map((week) => {
           if (week.weekNumber < weekNumber) return week;
           if (week.weekNumber > weekNumber && !repeat) return week;
-          const current = week.days[dayIndex - 1];
+          const current = week.days.find((d) => d.dayIndex === dayIndex);
+          if (!current) return week;
           // Les semaines suivantes déjà remplies ne sont jamais écrasées
           if (week.weekNumber > weekNumber && isDayTouched(current)) return week;
           const next: TrainingDay = session
@@ -1087,6 +1096,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
                   allExercises
                 ),
                 customSession: true,
+                ...(current.extra ? { extra: true } : {}),
               }
             : buildScheduledDay(prev, week.weekNumber, dayIndex, allExercises);
           if (current.date) next.date = current.date;
@@ -1111,10 +1121,69 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
     [allExercises, scheduleSync, setState, showToast]
   );
 
+  /** Ajoute une séance de n'importe quel programme en plus de celles de la semaine */
+  const addExtraDay = useCallback(
+    (weekNumber: number, session: { zone: BodyZone; sessionType: SessionType }) => {
+      const week = stateRef.current.weeks.find((w) => w.weekNumber === weekNumber);
+      const dayIndex = week && nextExtraDayIndex(week.days);
+      if (!dayIndex) return;
+      setState((prev) => {
+        const day: TrainingDay = {
+          ...createTrainingDay(
+            weekNumber,
+            dayIndex,
+            session.sessionType,
+            session.zone,
+            getZoneTemplates(prev.zoneTemplates, session.zone),
+            allExercises
+          ),
+          customSession: true,
+          extra: true,
+        };
+        return {
+          ...prev,
+          weeks: prev.weeks.map((w) =>
+            w.weekNumber === weekNumber
+              ? {
+                  ...w,
+                  days: [...w.days, day].sort((a, b) => a.dayIndex - b.dayIndex) as WeekPlan['days'],
+                }
+              : w
+          ),
+        };
+      });
+      scheduleSync({ weeks: [weekNumber], immediate: true, promptSignIn: true });
+      showToast(
+        `Séance ${session.sessionType} · ${ZONE_BY_ID[session.zone].label} ajoutée à la Semaine ${weekNumber}.`,
+        'ok'
+      );
+    },
+    [allExercises, scheduleSync, setState, showToast]
+  );
+
+  const removeExtraDay = useCallback(
+    (weekNumber: number, dayIndex: DayIndex) => {
+      setState((prev) => ({
+        ...prev,
+        weeks: prev.weeks.map((w) =>
+          w.weekNumber === weekNumber
+            ? {
+                ...w,
+                days: w.days.filter((d) => d.dayIndex !== dayIndex || !d.extra) as WeekPlan['days'],
+              }
+            : w
+        ),
+      }));
+      scheduleSync({ weeks: [weekNumber], immediate: true, promptSignIn: true });
+      showToast(`Séance retirée de la Semaine ${weekNumber}.`, 'ok');
+    },
+    [scheduleSync, setState, showToast]
+  );
+
   const mutateEntries = useCallback(
     (
       weekNumber: number,
-      target: 'WU' | 1 | 2 | 3,
+      target: 'WU' | DayIndex,
       updater: (entries: ExerciseEntry[]) => ExerciseEntry[],
       syncOpts: { immediate?: boolean; promptSignIn?: boolean } = {}
     ) => {
@@ -1136,7 +1205,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
               entries: nextEntries,
               completed: allRequiredDone ? true : d.completed,
             };
-          }) as [typeof w.days[0], typeof w.days[1], typeof w.days[2]];
+          }) as WeekPlan['days'];
           return { ...w, days: nextDays };
         }),
       }));
@@ -1168,7 +1237,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const updateEntry = useCallback(
     (
       weekNumber: number,
-      target: 'WU' | 1 | 2 | 3,
+      target: 'WU' | DayIndex,
       entryId: string,
       patch: Partial<ExerciseEntry>,
       immediateAuth = false
@@ -1195,7 +1264,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const selectExerciseForEntry = useCallback(
     (
       weekNumber: number,
-      target: 'WU' | 1 | 2 | 3,
+      target: 'WU' | DayIndex,
       entryId: string,
       exerciseId: string | null
     ) => {
@@ -1235,7 +1304,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const setCustomExerciseNameForEntry = useCallback(
     (
       weekNumber: number,
-      target: 'WU' | 1 | 2 | 3,
+      target: 'WU' | DayIndex,
       entryId: string,
       name: string
     ) => {
@@ -1262,7 +1331,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const toggleSetCheck = useCallback(
     (
       weekNumber: number,
-      target: 'WU' | 1 | 2 | 3,
+      target: 'WU' | DayIndex,
       entryId: string,
       setIndex: number
     ) => {
@@ -1289,7 +1358,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
   );
 
   const toggleEntryCompleted = useCallback(
-    (weekNumber: number, target: 'WU' | 1 | 2 | 3, entryId: string) => {
+    (weekNumber: number, target: 'WU' | DayIndex, entryId: string) => {
       mutateEntries(
         weekNumber,
         target,
@@ -1312,7 +1381,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const addRowToDay = useCallback(
     (
       weekNumber: number,
-      target: 'WU' | 1 | 2 | 3,
+      target: 'WU' | DayIndex,
       options?: AddRowOptions
     ) => {
       let createdCode = '';
@@ -1396,7 +1465,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
   );
 
   const removeRowFromDay = useCallback(
-    (weekNumber: number, target: 'WU' | 1 | 2 | 3, entryId: string) => {
+    (weekNumber: number, target: 'WU' | DayIndex, entryId: string) => {
       mutateEntries(
         weekNumber,
         target,
@@ -1410,7 +1479,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const updateDayPain = useCallback(
     (
       weekNumber: number,
-      dayIndex: 1 | 2 | 3,
+      dayIndex: DayIndex,
       patch: Partial<PainLog>,
       immediateAuth?: boolean
     ) => {
@@ -1420,7 +1489,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
           if (w.weekNumber !== weekNumber) return w;
           const nextDays = w.days.map((d) =>
             d.dayIndex === dayIndex ? { ...d, pain: { ...d.pain, ...patch } } : d
-          ) as [typeof w.days[0], typeof w.days[1], typeof w.days[2]];
+          ) as WeekPlan['days'];
           return { ...w, days: nextDays };
         }),
       }));
@@ -1435,7 +1504,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
   );
 
   const toggleDayCompleted = useCallback(
-    (weekNumber: number, dayIndex: 1 | 2 | 3) => {
+    (weekNumber: number, dayIndex: DayIndex) => {
       setState((prev) => ({
         ...prev,
         weeks: prev.weeks.map((w) => {
@@ -1456,7 +1525,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
                   : entry
               ),
             };
-          }) as [typeof w.days[0], typeof w.days[1], typeof w.days[2]];
+          }) as WeekPlan['days'];
           return { ...w, days: nextDays };
         }),
       }));
@@ -1466,7 +1535,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
   );
 
   const duplicateFromPreviousSession = useCallback(
-    (weekNumber: number, dayIndex: 1 | 2 | 3) => {
+    (weekNumber: number, dayIndex: DayIndex) => {
       const targetWeek = state.weeks.find((w) => w.weekNumber === weekNumber);
       const targetDay = targetWeek?.days.find((d) => d.dayIndex === dayIndex);
       if (!targetDay) return;
@@ -1480,7 +1549,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
       outer: for (let w = weekNumber; w >= 1; w--) {
         const wk = state.weeks.find((item) => item.weekNumber === w);
         if (!wk) continue;
-        const maxD = w === weekNumber ? dayIndex - 1 : 3;
+        const maxD = w === weekNumber ? dayIndex - 1 : 7;
         for (let d = maxD; d >= 1; d--) {
           const cand = wk.days.find((item) => item.dayIndex === d);
           if (!cand || cand.sessionType !== targetType) continue;
@@ -1519,7 +1588,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
           if (w.weekNumber !== weekNumber) return w;
           const nextDays = w.days.map((d) =>
             d.dayIndex === dayIndex ? { ...d, entries: cloned, completed: false } : d
-          ) as [typeof w.days[0], typeof w.days[1], typeof w.days[2]];
+          ) as WeekPlan['days'];
           return { ...w, days: nextDays };
         }),
       }));
@@ -1534,7 +1603,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
   );
 
   const resetDayToTemplate = useCallback(
-    (weekNumber: number, dayIndex: 1 | 2 | 3) => {
+    (weekNumber: number, dayIndex: DayIndex) => {
       const current = stateRef.current;
       const targetWeek = current.weeks.find((w) => w.weekNumber === weekNumber);
       const targetDay = targetWeek?.days.find((d) => d.dayIndex === dayIndex);
@@ -1549,6 +1618,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
         allExercises
       );
       if (targetDay.customSession) freshDay.customSession = true;
+      if (targetDay.extra) freshDay.extra = true;
       if (targetDay.date) {
         freshDay.date = targetDay.date;
       }
@@ -1559,7 +1629,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
           if (w.weekNumber !== weekNumber) return w;
           const nextDays = w.days.map((d) =>
             d.dayIndex === dayIndex ? freshDay : d
-          ) as [typeof w.days[0], typeof w.days[1], typeof w.days[2]];
+          ) as WeekPlan['days'];
           return { ...w, days: nextDays };
         }),
       }));
@@ -1578,7 +1648,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
       exerciseId: string | null,
       customName: string,
       beforeWeek: number,
-      beforeTarget: 'WU' | 1 | 2 | 3
+      beforeTarget: 'WU' | DayIndex
     ): ExerciseHistoryRecord[] => {
       if (!exerciseId && !customName.trim()) return [];
       const normalizedCustom = customName.trim().toLowerCase();
@@ -1713,7 +1783,9 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
               templates,
               allExercises
             );
-            return d.customSession ? { ...fresh, customSession: true } : fresh;
+            if (d.customSession) fresh.customSession = true;
+            if (d.extra) fresh.extra = true;
+            return fresh;
           }) as WeekPlan['days'];
           return { ...w, days: nextDays };
         });
@@ -1841,7 +1913,7 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
             const nextDays = wk.days.map((d) => {
               if (d.completed) return d;
               return { ...d, entries: d.entries.map(mapEntry) };
-            }) as [typeof wk.days[0], typeof wk.days[1], typeof wk.days[2]];
+            }) as WeekPlan['days'];
 
             if (wkChanged) touchedWeeks.push(wk.weekNumber);
             return wkChanged ? { ...wk, warmup: nextWarmup, days: nextDays } : wk;
@@ -2192,6 +2264,8 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
       getExerciseHistory,
       setProgramZone,
       setDaySession,
+      addExtraDay,
+      removeExtraDay,
       updateTemplateSlots,
       resetTemplatesToOfficial,
       countTouchedDays,
@@ -2252,6 +2326,8 @@ export const ProgramStoreProvider: React.FC<{ children: React.ReactNode }> = ({ 
       getExerciseHistory,
       setProgramZone,
       setDaySession,
+      addExtraDay,
+      removeExtraDay,
       updateTemplateSlots,
       resetTemplatesToOfficial,
       countTouchedDays,

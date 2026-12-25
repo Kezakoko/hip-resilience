@@ -10,7 +10,7 @@ import { ProgramView } from './components/ProgramView';
 import { TemplateBuilderView } from './components/TemplateBuilderView';
 import { HybridPlannerTab } from './features/hybrid-planner/components/HybridPlannerTab';
 import { ProgramStoreProvider, useProgramStore } from './store/useProgramStore';
-import type { Exercise, MainTab } from './types/program';
+import type { DayIndex, Exercise, MainTab } from './types/program';
 
 const HipResilienceShell: React.FC = () => {
   const { toast } = useProgramStore();
@@ -18,7 +18,7 @@ const HipResilienceShell: React.FC = () => {
   const [inspectedExercise, setInspectedExercise] = useState<Exercise | null>(null);
   const [focusTarget, setFocusTarget] = useState<{
     weekNumber: number;
-    dayIndex: 1 | 2 | 3;
+    dayIndex: DayIndex;
   } | null>(null);
 
   const handleSelectTab = (tab: MainTab) => {

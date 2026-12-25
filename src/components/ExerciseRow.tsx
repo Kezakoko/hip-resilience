@@ -11,14 +11,14 @@ import {
   X,
 } from 'lucide-react';
 import { useProgramStore } from '../store/useProgramStore';
-import type { Exercise, ExerciseEntry, SessionType } from '../types/program';
+import type { DayIndex, Exercise, ExerciseEntry, SessionType } from '../types/program';
 import { parseTimerSuggestion } from '../utils/painUtils';
 import { ExercisePickerModal } from './ExercisePickerModal';
 import { WheelValuePicker } from './WheelValuePicker';
 
 interface ExerciseRowProps {
   weekNumber: number;
-  target: 'WU' | 1 | 2 | 3;
+  target: 'WU' | DayIndex;
   sessionType: SessionType | 'WU';
   entry: ExerciseEntry;
   canRemove: boolean;

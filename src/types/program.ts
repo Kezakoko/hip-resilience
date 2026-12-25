@@ -137,14 +137,19 @@ export interface PainLog {
   summary: string;
 }
 
+/** Jours 1 à 3 : séances du programme ; 4 à 7 : séances ajoutées à la semaine */
+export type DayIndex = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
 export interface TrainingDay {
   id: string; // e.g. 'w1-d1'
-  dayIndex: 1 | 2 | 3;
+  dayIndex: DayIndex;
   sessionType: SessionType;
   /** Programme d'où vient la séance (absent sur les anciennes sauvegardes : hanche) */
   zone?: BodyZone;
   /** Séance choisie à la main pour ce jour : le programme ne la remplace pas */
   customSession?: boolean;
+  /** Séance ajoutée en plus de celles du programme (toujours aussi customSession) */
+  extra?: boolean;
   /** Jour sans séance prévue par le programme (ex. 3e jour du programme genou) */
   free?: boolean;
   date?: string; // ISO YYYY-MM-DD optionnel si l'utilisateur la renseigne
@@ -159,7 +164,7 @@ export interface WeekPlan {
   weekNumber: number; // 1..16
   warmup: ExerciseEntry[];
   warmupCollapsed?: boolean;
-  days: [TrainingDay, TrainingDay, TrainingDay];
+  days: [TrainingDay, TrainingDay, TrainingDay, ...TrainingDay[]];
 }
 
 export interface ProgramSettings {

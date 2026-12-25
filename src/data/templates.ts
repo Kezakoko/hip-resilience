@@ -1,5 +1,6 @@
 import type {
   BodyZone,
+  DayIndex,
   Exercise,
   ExerciseEntry,
   ProgramSettings,
@@ -251,7 +252,7 @@ export function isWarmupEntry(entry: Pick<ExerciseEntry, 'blockCode'>): boolean 
 
 export function createTrainingDay(
   weekNumber: number,
-  dayIndex: 1 | 2 | 3,
+  dayIndex: DayIndex,
   sessionType: SessionType | null,
   zone: BodyZone,
   templates: SessionTemplates,
@@ -405,6 +406,11 @@ export function getWeekDateRange(
 /** Un jour libre sans exercice ne compte pas dans les séances de la semaine */
 export function isPlannedDay(day: TrainingDay): boolean {
   return !day.free || day.entries.length > 0;
+}
+
+/** Premier numéro libre pour une séance ajoutée ; null si la semaine compte déjà 7 jours */
+export function nextExtraDayIndex(days: TrainingDay[]): DayIndex | null {
+  return ([4, 5, 6, 7] as const).find((i) => !days.some((d) => d.dayIndex === i)) ?? null;
 }
 
 /** Vrai si la séance a été commencée ou notée (choisir un exercice ne suffit pas) */

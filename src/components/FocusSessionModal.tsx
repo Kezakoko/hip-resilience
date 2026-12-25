@@ -15,7 +15,7 @@ import {
 import { isWarmupEntry } from '../data/templates';
 import { ZONE_BY_ID } from '../data/exercises';
 import { useProgramStore } from '../store/useProgramStore';
-import type { Exercise, ExerciseEntry } from '../types/program';
+import type { DayIndex, Exercise, ExerciseEntry } from '../types/program';
 import { assessPainTolerance, parseTimerSuggestion } from '../utils/painUtils';
 import { AddRowModal } from './AddRowModal';
 import { ExercisePickerModal } from './ExercisePickerModal';
@@ -23,7 +23,7 @@ import { WheelValuePicker } from './WheelValuePicker';
 
 interface FocusSessionModalProps {
   weekNumber: number;
-  dayIndex: 1 | 2 | 3;
+  dayIndex: DayIndex;
   onClose: () => void;
   onInspectExercise: (exercise: Exercise) => void;
 }
@@ -35,7 +35,7 @@ const countDoneSets = (entries: ExerciseEntry[]) =>
 
 interface FocusExerciseCardProps {
   weekNumber: number;
-  dayIndex: 1 | 2 | 3;
+  dayIndex: DayIndex;
   isA: boolean;
   entry: ExerciseEntry;
   onPick: (entry: ExerciseEntry) => void;

@@ -1,16 +1,17 @@
-import React from 'react';
-import { CalendarDays } from 'lucide-react';
-import { getWeekDateRange, isPlannedDay } from '../data/templates';
+import React, { useState } from 'react';
+import { CalendarDays, Plus } from 'lucide-react';
+import { getWeekDateRange, isPlannedDay, nextExtraDayIndex } from '../data/templates';
 import { useProgramStore } from '../store/useProgramStore';
-import type { Exercise, WeekPlan } from '../types/program';
+import type { DayIndex, Exercise, WeekPlan } from '../types/program';
 import { SessionCard } from './SessionCard';
+import { SwapSessionModal } from './SwapSessionModal';
 
 interface WeekSectionProps {
   week: WeekPlan;
   isArchived: boolean;
   isStartWeek: boolean;
   onInspectExercise: (exercise: Exercise) => void;
-  onOpenFocus: (weekNumber: number, dayIndex: 1 | 2 | 3) => void;
+  onOpenFocus: (weekNumber: number, dayIndex: DayIndex) => void;
 }
 
 export const WeekSection: React.FC<WeekSectionProps> = ({
@@ -22,6 +23,7 @@ export const WeekSection: React.FC<WeekSectionProps> = ({
 }) => {
   const { state } = useProgramStore();
   const { settings } = state;
+  const [addOpen, setAddOpen] = useState(false);
 
   const dateRange = getWeekDateRange(
     week.weekNumber,
@@ -98,7 +100,7 @@ export const WeekSection: React.FC<WeekSectionProps> = ({
         </div>
       </div>
 
-      {/* The 3 Training Days (each containing its own optional collapsible WU) */}
+      {/* Training Days (each containing its own optional collapsible WU) */}
       <div className="space-y-4">
         {orderedDays.map((day) => (
           <SessionCard
@@ -110,7 +112,27 @@ export const WeekSection: React.FC<WeekSectionProps> = ({
             onOpenFocus={onOpenFocus}
           />
         ))}
+
+        {nextExtraDayIndex(week.days) !== null && (
+          <button
+            id={`add-session-w${week.weekNumber}`}
+            type="button"
+            onClick={() => setAddOpen(true)}
+            className="w-full py-3 rounded-xl border-2 border-dashed border-[#C7D0DF] hover:border-[#B08D4B] text-sm font-bold text-[#142644] flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Plus className="w-4 h-4 text-[#B08D4B]" />
+            Ajouter une séance à la semaine {week.weekNumber}
+          </button>
+        )}
       </div>
+
+      {addOpen && (
+        <SwapSessionModal
+          weekNumber={week.weekNumber}
+          day={null}
+          onClose={() => setAddOpen(false)}
+        />
+      )}
     </section>
   );
 };

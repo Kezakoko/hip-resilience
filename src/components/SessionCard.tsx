@@ -11,11 +11,12 @@ import {
   Plus,
   Repeat,
   RotateCcw,
+  Trash2,
 } from 'lucide-react';
 import { ZONE_BY_ID } from '../data/exercises';
 import { isDayTouched, isWarmupEntry } from '../data/templates';
 import { useProgramStore, type AddRowOptions } from '../store/useProgramStore';
-import type { Exercise, TrainingDay } from '../types/program';
+import type { DayIndex, Exercise, TrainingDay } from '../types/program';
 import { assessPainTolerance } from '../utils/painUtils';
 import { AddRowModal } from './AddRowModal';
 import { ExerciseRow } from './ExerciseRow';
@@ -26,7 +27,7 @@ interface SessionCardProps {
   day: TrainingDay;
   hideOptionalBlocks: boolean;
   onInspectExercise: (exercise: Exercise) => void;
-  onOpenFocus: (weekNumber: number, dayIndex: 1 | 2 | 3) => void;
+  onOpenFocus: (weekNumber: number, dayIndex: DayIndex) => void;
 }
 
 export const SessionCard: React.FC<SessionCardProps> = ({
@@ -42,6 +43,7 @@ export const SessionCard: React.FC<SessionCardProps> = ({
     duplicateFromPreviousSession,
     resetDayToTemplate,
     toggleDayCompleted,
+    removeExtraDay,
     addRowToDay,
     updateDayPain,
   } = useProgramStore();
@@ -73,6 +75,7 @@ export const SessionCard: React.FC<SessionCardProps> = ({
   /** Une séance validée est repliée ; vrai si on l'a rouverte pour la revoir */
   const [reopened, setReopened] = useState(false);
   const [swapOpen, setSwapOpen] = useState(false);
+  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [painExpanded, setPainExpanded] = useState(
     day.pain.during !== null || day.pain.after24h !== null || day.pain.summary.trim() !== ''
@@ -217,9 +220,13 @@ export const SessionCard: React.FC<SessionCardProps> = ({
           <h4 className="text-sm sm:text-[15px] font-bold text-[#0E1C33] tabular-nums">
             Jour {day.dayIndex} · {zone.label}
           </h4>
-          {(day.customSession || zone.id !== state.programZone) && (
+          {(day.extra || day.customSession || zone.id !== state.programZone) && (
             <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-white text-[#8C6D32] border border-[#DFD3BA]">
-              {zone.id !== state.programZone ? 'Autre programme' : 'Séance choisie'}
+              {day.extra
+                ? 'Séance ajoutée'
+                : zone.id !== state.programZone
+                  ? 'Autre programme'
+                  : 'Séance choisie'}
             </span>
           )}
           <span className="text-xs text-[#526075] tabular-nums">
@@ -265,6 +272,23 @@ export const SessionCard: React.FC<SessionCardProps> = ({
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Réinit.</span>
           </button>
+
+          {day.extra && (
+            <button
+              id={`remove-day-w${weekNumber}-d${day.dayIndex}`}
+              type="button"
+              onClick={() =>
+                isDayTouched(day)
+                  ? setConfirmRemoveOpen(true)
+                  : removeExtraDay(weekNumber, day.dayIndex)
+              }
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/85 hover:bg-white text-[#526075] hover:text-[#9E4747] border border-[#D4DCE9] text-[11px] font-semibold transition-colors cursor-pointer"
+              title="Retirer cette séance ajoutée de la semaine"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Retirer</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -329,6 +353,34 @@ export const SessionCard: React.FC<SessionCardProps> = ({
             <button
               type="button"
               onClick={() => setConfirmResetOpen(false)}
+              className="px-2.5 py-1.5 rounded-lg bg-white text-[#526075] border border-[#E2E6EE] hover:text-[#0E1C33] font-semibold text-[11px] cursor-pointer"
+            >
+              Annuler
+            </button>
+          </div>
+        </div>
+      )}
+
+      {confirmRemoveOpen && (
+        <div
+          role="alert"
+          className="px-4 py-2.5 bg-[#F8EEEE] border-b border-[#E4C5C5] flex flex-wrap items-center justify-between gap-2.5 text-xs"
+        >
+          <span className="text-[#7A3232] font-medium">
+            Retirer cette séance de la semaine ? Tout ce que vous y avez noté sera effacé.
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              id={`confirm-remove-day-w${weekNumber}-d${day.dayIndex}`}
+              type="button"
+              onClick={() => removeExtraDay(weekNumber, day.dayIndex)}
+              className="px-3 py-1.5 rounded-lg bg-[#9E4747] hover:bg-[#863B3B] text-white font-bold text-[11px] cursor-pointer"
+            >
+              Retirer la séance
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmRemoveOpen(false)}
               className="px-2.5 py-1.5 rounded-lg bg-white text-[#526075] border border-[#E2E6EE] hover:text-[#0E1C33] font-semibold text-[11px] cursor-pointer"
             >
               Annuler

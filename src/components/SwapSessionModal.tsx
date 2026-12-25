@@ -13,15 +13,16 @@ import { ZoneTabs } from './ZoneTabs';
 
 interface SwapSessionModalProps {
   weekNumber: number;
-  day: TrainingDay;
+  /** Jour dont on change la séance ; null pour ajouter une séance à la semaine */
+  day: TrainingDay | null;
   onClose: () => void;
 }
 
-/** Remplace la séance d'un jour par une séance de n'importe quel programme */
+/** Choix d'une séance de n'importe quel programme, à la place d'une autre ou en plus */
 export const SwapSessionModal: React.FC<SwapSessionModalProps> = ({ weekNumber, day, onClose }) => {
-  const { state, getCategoryById, setDaySession } = useProgramStore();
-  const [zone, setZone] = useState<BodyZone>(day.zone ?? 'hip');
-  const [sessionType, setSessionType] = useState<SessionType>(day.sessionType);
+  const { state, getCategoryById, setDaySession, addExtraDay } = useProgramStore();
+  const [zone, setZone] = useState<BodyZone>(day ? (day.zone ?? 'hip') : state.programZone);
+  const [sessionType, setSessionType] = useState<SessionType>(day?.sessionType ?? 'A');
   const [repeat, setRepeat] = useState(false);
 
   useEffect(() => {
@@ -36,7 +37,8 @@ export const SwapSessionModal: React.FC<SwapSessionModalProps> = ({ weekNumber, 
   const types = getSessionTypes(templates);
 
   const apply = (session: { zone: BodyZone; sessionType: SessionType } | null) => {
-    setDaySession(weekNumber, day.dayIndex, session, repeat);
+    if (day) setDaySession(weekNumber, day.dayIndex, session, repeat);
+    else if (session) addExtraDay(weekNumber, session);
     onClose();
   };
 
@@ -54,10 +56,11 @@ export const SwapSessionModal: React.FC<SwapSessionModalProps> = ({ weekNumber, 
         <div className="px-5 py-3.5 bg-[#0E1C33] text-white flex items-center justify-between gap-3">
           <div>
             <h3 id="swap-session-title" className="text-base font-bold">
-              Changer la séance
+              {day ? 'Changer la séance' : 'Ajouter une séance'}
             </h3>
             <p className="text-xs text-[#C4D0E2] tabular-nums">
-              Semaine {weekNumber} · Jour {day.dayIndex}
+              Semaine {weekNumber}
+              {day && ` · Jour ${day.dayIndex}`}
             </p>
           </div>
           <button
@@ -114,7 +117,7 @@ export const SwapSessionModal: React.FC<SwapSessionModalProps> = ({ weekNumber, 
             })}
           </div>
 
-          {weekNumber < 16 && (
+          {day && !day.extra && weekNumber < 16 && (
             <label className="flex items-start gap-2 text-xs text-[#0E1C33] cursor-pointer">
               <input
                 id="swap-repeat"
@@ -130,7 +133,7 @@ export const SwapSessionModal: React.FC<SwapSessionModalProps> = ({ weekNumber, 
             </label>
           )}
 
-          {isDayTouched(day) && (
+          {day && isDayTouched(day) && (
             <p
               role="alert"
               className="px-3 py-2 rounded-lg bg-[#F8EEEE] border border-[#E4C5C5] text-xs text-[#7A3232] leading-relaxed"
@@ -142,7 +145,7 @@ export const SwapSessionModal: React.FC<SwapSessionModalProps> = ({ weekNumber, 
         </div>
 
         <div className="px-5 py-3 border-t border-[#E2E6EE] flex flex-wrap items-center justify-end gap-2">
-          {day.customSession && (
+          {day?.customSession && !day.extra && (
             <button
               id="swap-restore"
               type="button"
@@ -165,7 +168,7 @@ export const SwapSessionModal: React.FC<SwapSessionModalProps> = ({ weekNumber, 
             onClick={() => apply({ zone, sessionType })}
             className="px-4 py-2 rounded-lg text-xs font-bold bg-[#142644] hover:bg-[#1E355B] text-white cursor-pointer"
           >
-            Placer la séance {sessionType} · {ZONE_BY_ID[zone].label}
+            {day ? 'Placer' : 'Ajouter'} la séance {sessionType} · {ZONE_BY_ID[zone].label}
           </button>
         </div>
       </div>

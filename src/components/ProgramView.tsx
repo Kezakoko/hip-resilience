@@ -10,13 +10,13 @@ import {
 import { ZONE_BY_ID } from '../data/exercises';
 import { isPlannedDay } from '../data/templates';
 import { useProgramStore } from '../store/useProgramStore';
-import type { Exercise } from '../types/program';
+import type { DayIndex, Exercise } from '../types/program';
 import { ProgramSelector } from './ProgramSelector';
 import { WeekSection } from './WeekSection';
 
 interface ProgramViewProps {
   onInspectExercise: (exercise: Exercise) => void;
-  onOpenFocus: (weekNumber: number, dayIndex: 1 | 2 | 3) => void;
+  onOpenFocus: (weekNumber: number, dayIndex: DayIndex) => void;
 }
 
 const TWO_WEEK_BLOCKS = [
