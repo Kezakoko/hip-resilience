@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { CalendarDays, Plus } from 'lucide-react';
-import { getWeekDateRange, isPlannedDay, nextExtraDayIndex } from '../data/templates';
+import { CalendarDays, CheckCircle2, ChevronDown, ChevronUp, Plus } from 'lucide-react';
+import { getWeekDateRange, isPlannedDay, isWeekCompleted, nextExtraDayIndex } from '../data/templates';
 import { useProgramStore } from '../store/useProgramStore';
 import type { DayIndex, Exercise, WeekPlan } from '../types/program';
 import { SessionCard } from './SessionCard';
@@ -8,6 +8,8 @@ import { SwapSessionModal } from './SwapSessionModal';
 
 interface WeekSectionProps {
   week: WeekPlan;
+  /** Replie la semaine si toutes ses séances sont validées */
+  foldWhenDone: boolean;
   isArchived: boolean;
   isStartWeek: boolean;
   onInspectExercise: (exercise: Exercise) => void;
@@ -16,6 +18,7 @@ interface WeekSectionProps {
 
 export const WeekSection: React.FC<WeekSectionProps> = ({
   week,
+  foldWhenDone,
   isArchived,
   isStartWeek,
   onInspectExercise,
@@ -24,6 +27,8 @@ export const WeekSection: React.FC<WeekSectionProps> = ({
   const { state } = useProgramStore();
   const { settings } = state;
   const [addOpen, setAddOpen] = useState(false);
+  const [reopened, setReopened] = useState(false);
+  const folds = foldWhenDone && isWeekCompleted(week);
 
   const dateRange = getWeekDateRange(
     week.weekNumber,
@@ -39,6 +44,34 @@ export const WeekSection: React.FC<WeekSectionProps> = ({
   ];
   const plannedDays = week.days.filter(isPlannedDay);
   const patternStr = plannedDays.map((d) => d.sessionType).join(' · ');
+
+  if (folds && !reopened) {
+    return (
+      <button
+        id={`reopen-week-${week.weekNumber}`}
+        type="button"
+        aria-expanded={false}
+        onClick={() => setReopened(true)}
+        className="clinical-card w-full rounded-xl px-4 py-3.5 flex items-center justify-between gap-3 text-left border-l-4 border-l-[#2E6F5E] hover:bg-[#EDF5F2] cursor-pointer"
+      >
+        <span className="flex items-center gap-2.5 min-w-0">
+          <CheckCircle2 className="w-5 h-5 text-[#2E6F5E] shrink-0" />
+          <span className="min-w-0">
+            <span className="block text-sm font-bold text-[#0E1C33] tabular-nums">
+              Semaine {week.weekNumber} terminée
+            </span>
+            <span className="block text-xs text-[#526075] tabular-nums mt-0.5">
+              {dateRange.label} · {completedDays}/{plannedDays.length} séances
+            </span>
+          </span>
+        </span>
+        <span className="text-xs font-semibold text-[#526075] flex items-center gap-1 shrink-0">
+          Déplier
+          <ChevronDown className="w-4 h-4" />
+        </span>
+      </button>
+    );
+  }
 
   return (
     <section
@@ -97,6 +130,17 @@ export const WeekSection: React.FC<WeekSectionProps> = ({
           <span className="text-xs font-bold text-[#0E1C33] tabular-nums">
             {completedDays}/{plannedDays.length} séances
           </span>
+          {folds && (
+            <button
+              type="button"
+              aria-expanded={true}
+              onClick={() => setReopened(false)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white text-[#142644] border border-[#D4DCE9] text-[11px] font-semibold cursor-pointer"
+            >
+              Replier
+              <ChevronUp className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 

@@ -408,6 +408,23 @@ export function isPlannedDay(day: TrainingDay): boolean {
   return !day.free || day.entries.length > 0;
 }
 
+/** Vrai si toutes les séances prévues ou ajoutées de la semaine sont validées */
+export function isWeekCompleted(week: WeekPlan): boolean {
+  const planned = week.days.filter(isPlannedDay);
+  return planned.length > 0 && planned.every((d) => d.completed);
+}
+
+/** Semaine sur laquelle ouvrir le programme : celle qui suit la dernière semaine terminée */
+export function getCurrentWeekNumber(weeks: WeekPlan[], startWeek: number): number {
+  const lastCompleted = Math.max(
+    startWeek - 1,
+    ...weeks
+      .filter((w) => w.weekNumber >= startWeek && isWeekCompleted(w))
+      .map((w) => w.weekNumber)
+  );
+  return Math.min(lastCompleted + 1, 16);
+}
+
 /** Premier numéro libre pour une séance ajoutée ; null si la semaine compte déjà 7 jours */
 export function nextExtraDayIndex(days: TrainingDay[]): DayIndex | null {
   return ([4, 5, 6, 7] as const).find((i) => !days.some((d) => d.dayIndex === i)) ?? null;

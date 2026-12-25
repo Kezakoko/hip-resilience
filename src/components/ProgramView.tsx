@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
   Columns2,
@@ -8,7 +8,7 @@ import {
   Square,
 } from 'lucide-react';
 import { ZONE_BY_ID } from '../data/exercises';
-import { isPlannedDay } from '../data/templates';
+import { getCurrentWeekNumber, isPlannedDay, isWeekCompleted } from '../data/templates';
 import { useProgramStore } from '../store/useProgramStore';
 import type { DayIndex, Exercise } from '../types/program';
 import { ProgramSelector } from './ProgramSelector';
@@ -37,24 +37,13 @@ export const ProgramView: React.FC<ProgramViewProps> = ({
   const { state, updateSettings } = useProgramStore();
   const { settings, weeks } = state;
 
-  // Selected 2-week block index (0..7) and single week number (1..16)
-  const [selectedBlockId, setSelectedBlockId] = useState<number>(() =>
-    Math.floor((settings.startWeek - 1) / 2)
-  );
-  const [selectedSingleWeek, setSelectedSingleWeek] = useState<number>(
-    settings.startWeek
-  );
-
-  // When startWeek changes, ensure active selection isn't stuck on a hidden archived week
-  useEffect(() => {
-    const startBlock = Math.floor((settings.startWeek - 1) / 2);
-    if (!settings.showArchivedWeeks && selectedBlockId < startBlock) {
-      setSelectedBlockId(startBlock);
-    }
-    if (!settings.showArchivedWeeks && selectedSingleWeek < settings.startWeek) {
-      setSelectedSingleWeek(settings.startWeek);
-    }
-  }, [settings.startWeek, settings.showArchivedWeeks, selectedBlockId, selectedSingleWeek]);
+  // Semaine choisie à la main ; null = suivre la semaine en cours
+  const [pickedWeek, setPickedWeek] = useState<number | null>(null);
+  const activeWeek =
+    pickedWeek !== null && (settings.showArchivedWeeks || pickedWeek >= settings.startWeek)
+      ? pickedWeek
+      : getCurrentWeekNumber(weeks, settings.startWeek);
+  const activeBlockId = Math.floor((activeWeek - 1) / 2);
 
   // Visible 2-week block tabs
   const visibleBlocks = useMemo(() => {
@@ -74,23 +63,48 @@ export const ProgramView: React.FC<ProgramViewProps> = ({
   // Weeks actually rendered on screen
   const displayedWeeks = useMemo(() => {
     if (settings.weekViewMode === '1w') {
-      const target = weeks.find((w) => w.weekNumber === selectedSingleWeek);
+      const target = weeks.find((w) => w.weekNumber === activeWeek);
       return target ? [target] : [];
     }
-    const block =
-      TWO_WEEK_BLOCKS.find((b) => b.id === selectedBlockId) ?? TWO_WEEK_BLOCKS[0];
-    return block.weeks
+    const visible = TWO_WEEK_BLOCKS[activeBlockId].weeks
       .filter((wn) => settings.showArchivedWeeks || wn >= settings.startWeek)
       .map((wn) => weeks.find((w) => w.weekNumber === wn)!)
       .filter(Boolean);
+    // Une semaine terminée passe sous celle qui reste à faire
+    return [
+      ...visible.filter((w) => !isWeekCompleted(w)),
+      ...visible.filter(isWeekCompleted),
+    ];
   }, [
     settings.weekViewMode,
     settings.showArchivedWeeks,
     settings.startWeek,
-    selectedSingleWeek,
-    selectedBlockId,
+    activeWeek,
+    activeBlockId,
     weeks,
   ]);
+  const allDisplayedDone = displayedWeeks.every(isWeekCompleted);
+  const firstDisplayedWeek = displayedWeeks[0]?.weekNumber;
+
+  // Dès que la dernière séance affichée est validée, on repasse à la semaine en cours
+  const previousView = useRef({ activeWeek, allDisplayedDone });
+  useEffect(() => {
+    const previous = previousView.current;
+    previousView.current = { activeWeek, allDisplayedDone };
+    if (previous.activeWeek === activeWeek && !previous.allDisplayedDone && allDisplayedDone) {
+      setPickedWeek(null);
+    }
+  }, [activeWeek, allDisplayedDone]);
+
+  // Si on était plus bas dans la page, remonter au début de la nouvelle semaine affichée
+  const weekListRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const listTop = weekListRef.current?.getBoundingClientRect().top ?? 0;
+    const headerHeight = document.querySelector('header')?.offsetHeight ?? 0;
+    if (listTop < headerHeight) {
+      window.scrollBy({ top: listTop - headerHeight - 16 });
+    }
+  }, [firstDisplayedWeek]);
 
   const activeStartBlockId = Math.floor((settings.startWeek - 1) / 2);
   const hasArchivedWeeks = settings.startWeek > 1;
@@ -107,7 +121,7 @@ export const ProgramView: React.FC<ProgramViewProps> = ({
             {settings.weekViewMode === '2w' ? (
               <div className="flex items-center gap-1.5 min-w-max">
                 {visibleBlocks.map((block) => {
-                  const isActive = block.id === selectedBlockId;
+                  const isActive = block.id === activeBlockId;
                   const isFullyArchived = block.weeks.every((w) => w < settings.startWeek);
                   const containsStart = block.id === activeStartBlockId;
                   const completedSessions = block.weeks.reduce((sum, wn) => {
@@ -124,9 +138,10 @@ export const ProgramView: React.FC<ProgramViewProps> = ({
                       key={block.id}
                       type="button"
                       onClick={() => {
-                        setSelectedBlockId(block.id);
-                        setSelectedSingleWeek(
-                          Math.max(block.weeks[0], settings.startWeek)
+                        setPickedWeek(
+                          settings.showArchivedWeeks
+                            ? block.weeks[0]
+                            : Math.max(block.weeks[0], settings.startWeek)
                         );
                       }}
                       className={`relative px-3 py-2 rounded-lg text-xs font-bold transition-all border tabular-nums flex items-center gap-1.5 cursor-pointer ${
@@ -166,18 +181,15 @@ export const ProgramView: React.FC<ProgramViewProps> = ({
             ) : (
               <div className="flex items-center gap-1.5 min-w-max">
                 {visibleSingleWeeks.map((wn) => {
-                  const isActive = wn === selectedSingleWeek;
+                  const isActive = wn === activeWeek;
                   const isArch = wn < settings.startWeek;
                   const wk = weeks.find((w) => w.weekNumber === wn);
-                  const allDone = wk ? wk.days.filter(isPlannedDay).every((d) => d.completed) : false;
+                  const allDone = wk ? isWeekCompleted(wk) : false;
                   return (
                     <button
                       key={wn}
                       type="button"
-                      onClick={() => {
-                        setSelectedSingleWeek(wn);
-                        setSelectedBlockId(Math.floor((wn - 1) / 2));
-                      }}
+                      onClick={() => setPickedWeek(wn)}
                       className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border tabular-nums flex items-center gap-1 transition-all cursor-pointer ${
                         isActive
                           ? 'bg-[#142644] text-white border-[#142644]'
@@ -228,13 +240,7 @@ export const ProgramView: React.FC<ProgramViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  updateSettings({ weekViewMode: '1w' });
-                  const block = TWO_WEEK_BLOCKS[selectedBlockId];
-                  if (block && !block.weeks.includes(selectedSingleWeek)) {
-                    setSelectedSingleWeek(Math.max(block.weeks[0], settings.startWeek));
-                  }
-                }}
+                onClick={() => updateSettings({ weekViewMode: '1w' })}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                   settings.weekViewMode === '1w'
                     ? 'bg-white text-[#142644] shadow-2xs'
@@ -317,11 +323,12 @@ export const ProgramView: React.FC<ProgramViewProps> = ({
       </div>
 
       {/* Rendered Week Sections */}
-      <div className="space-y-8">
+      <div ref={weekListRef} className="space-y-8">
         {displayedWeeks.map((week) => (
           <WeekSection
             key={week.weekNumber}
             week={week}
+            foldWhenDone={!allDisplayedDone}
             isArchived={week.weekNumber < settings.startWeek}
             isStartWeek={week.weekNumber === settings.startWeek}
             onInspectExercise={onInspectExercise}
